@@ -86,12 +86,17 @@ public struct Theme:
     /// Overrides on top of `light` for the dark scheme (usually colours only).
     public var dark: [Role: Style]
 
+    /// The interface tokens components are styled with.
+    public var tokens: Tokens
+
     public init(
         light: [Role: Style] = [:],
-        dark: [Role: Style] = [:]
+        dark: [Role: Style] = [:],
+        tokens: Tokens = .standard
     ) {
         self.light = light
         self.dark = dark
+        self.tokens = tokens
     }
 
     /// The role's style in `scheme`; nil when the theme doesn't style it.
@@ -147,6 +152,7 @@ extension Theme: Codable {
     private enum CodingKeys: String, CodingKey {
         case light
         case dark
+        case tokens
     }
 
     public init(
@@ -163,7 +169,8 @@ extension Theme: Codable {
 
         self.init(
             light: try styles(.light),
-            dark: try styles(.dark)
+            dark: try styles(.dark),
+            tokens: try container.decodeIfPresent(Tokens.self, forKey: .tokens) ?? .standard
         )
     }
 
@@ -183,6 +190,8 @@ extension Theme: Codable {
         if !dark.isEmpty {
             try container.encode(named(dark), forKey: .dark)
         }
+
+        try container.encode(tokens, forKey: .tokens)
     }
 }
 
