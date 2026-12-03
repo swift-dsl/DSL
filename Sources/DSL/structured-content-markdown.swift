@@ -1,0 +1,217 @@
+/// StructuredContent lowered to Markdown, for llms.txt, per-page `.md`,
+/// reports, notes, issues and mail. Links and images go through the shared
+/// capability rules and a resolver (route table, asset catalog); citations
+/// and footnotes are expected to be enumerated first
+/// (`StructuredContentEnumerations.resolve`), and fall back to their plain
+/// forms otherwise. Roles carry no Markdown form: a group renders its title
+/// and content.
+public struct StructuredContentMarkdown:
+    Sendable
+{
+    public let resolver: any StructuredContentURLResolving
+    public let capabilities: RenderCapabilities
+
+    public init(
+        resolver: any StructuredContentURLResolving = StructuredContentURLTable(),
+        capabilities: RenderCapabilities = .markdown
+    ) {
+        self.resolver = resolver
+        self.capabilities = capabilities
+    }
+
+    /// Blocks are separated by one blank line; every line of a block starts
+    /// with `indent`.
+    public func markdown(
+        _ content: StructuredContent,
+        indent: String = ""
+    ) -> String {
+        switch content {
+        case .collection(let items):
+            return items
+                .map { markdown($0, indent: indent) }
+                .joined(separator: "\n\n")
+
+        case .paragraph(let inlines):
+            return indent + inline(inlines)
+
+        case .code(let language, let source):
+            return "```\(language ?? "")\n\(source)\n```"
+
+        case .quote(let inner, let attribution):
+            let source = attribution.map { "\n\n— " + inline($0) } ?? ""
+            return Self.quoted(markdown(inner) + source)
+
+        case .list(let style, let items):
+            return items.enumerated().map { index, item in
+                let marker = style == .ordered ? "\(index + 1). " : "- "
+                let body = listItem(item).split(
+                    separator: "\n",
+                    omittingEmptySubsequences: false
+                )
+                return indent + marker + body.enumerated().map { line, text in
+                    line == 0 ? String(text) : indent + "  " + text
+                }.joined(separator: "\n")
+            }.joined(separator: "\n")
+
+        case .group(_, let title, let inner):
+            let heading = title.map { "**" + inline($0) + "**\n\n" } ?? ""
+            return heading + markdown(inner, indent: indent)
+
+        case .table(let header, let rows):
+            let head = "| " + header.map { Self.cell(markdown($0)) }.joined(separator: " | ") + " |"
+            let rule = "|" + header.map { _ in " --- " }.joined(separator: "|") + "|"
+            let body = rows.map { row in
+                "| " + row.map { Self.cell(markdown($0)) }.joined(separator: " | ") + " |"
+            }
+            return ([head, rule] + body).joined(separator: "\n")
+
+        case .heading(let level, _, let content):
+            let marks = String(
+                repeating: "#",
+                count: StructuredContentFallback.headingLevel(level)
+            )
+            return marks + " " + inline(content)
+
+        case .image(let source, let alt):
+            return indent + image(source, alt: alt)
+
+        case .figure(_, let content, let caption):
+            let body = markdown(content, indent: indent)
+            return caption.map { body + "\n\n" + indent + "*" + inline($0) + "*" } ?? body
+
+        case .verse(let lines):
+            return lines
+                .map { indent + verseLine($0) }
+                .joined(separator: "  \n")
+
+        case .rule:
+            return "* * *"
+
+        case .definitions(let definitions):
+            return definitions.map { definition in
+                indent + "**" + inline(definition.term) + "**\n"
+                    + markdown(definition.description, indent: indent + "  ")
+            }.joined(separator: "\n\n")
+
+        case .listing:
+            // an unresolved listing has nothing to show yet
+            return ""
+
+        case .notes(let notes):
+            return notes.map { note in
+                let uses = note.uses.isEmpty
+                    ? ""
+                    : " (" + note.uses.map(\.rendered).joined(separator: "; ") + ")"
+                return indent + note.label + " " + markdown(note.content) + uses
+            }.joined(separator: "\n\n")
+
+        case .native(_, _, let fallback):
+            return markdown(fallback, indent: indent)
+        }
+    }
+
+    public func inline(
+        _ values: [StructuredContent.Inline]
+    ) -> String {
+        values.map(inline).joined()
+    }
+
+    public func inline(
+        _ value: StructuredContent.Inline
+    ) -> String {
+        switch value {
+        case .text(let text):
+            return Self.text(text)
+
+        case .code(let code):
+            return "`\(code)`"
+
+        case .emphasis(let inner):
+            return "*" + inline(inner) + "*"
+
+        case .strong(let inner):
+            return "**" + inline(inner) + "**"
+
+        case .link(let target, let inner):
+            let text = inline(inner)
+            switch capabilities.link(target, content: inner, resolver: resolver) {
+            case .hyperlink(let url): return "[\(text)](\(url))"
+            case .textWithURL(let url): return "\(text) (\(url))"
+            case .text: return text
+            }
+
+        case .citation(let key, let locators):
+            return StructuredContentFallback.citation(key: key, locators: locators)
+
+        case .footnote(let content):
+            return " (" + Self.text(content.plainText) + ")"
+
+        case .noteReference(let number, _):
+            return "[\(number)]"
+        }
+    }
+
+    /// Running text on one line: a line break would end the block.
+    public static func text(
+        _ text: String
+    ) -> String {
+        String(text.map { $0 == "\n" ? " " : $0 })
+    }
+
+    /// A table cell: pipes are escaped, line breaks (several entries)
+    /// become `<br>`.
+    public static func cell(
+        _ text: String
+    ) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line in line.map { $0 == "|" ? "\\|" : String($0) }.joined() }
+            .joined(separator: "<br>")
+    }
+
+    /// Every line prefixed with `> `; empty lines keep the quote open.
+    public static func quoted(
+        _ text: String
+    ) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.isEmpty ? ">" : "> " + $0 }
+            .joined(separator: "\n")
+    }
+
+    /// A sub-list follows its item's text directly (a tight list).
+    private func listItem(
+        _ item: StructuredContent
+    ) -> String {
+        guard case .collection(let children) = item else {
+            return markdown(item)
+        }
+
+        var result = ""
+        for (index, child) in children.enumerated() {
+            if index > 0 {
+                if case .list = child { result += "\n" } else { result += "\n\n" }
+            }
+            result += markdown(child)
+        }
+        return result
+    }
+
+    private func image(
+        _ source: StructuredContent.ImageSource,
+        alt: String
+    ) -> String {
+        switch capabilities.image(source, resolver: resolver) {
+        case .image(let url): return "![\(Self.text(alt))](\(url))"
+        case .link(let url): return "[\(Self.text(alt))](\(url))"
+        case .alt: return "*" + Self.text(alt) + "*"
+        }
+    }
+
+    /// Leading spaces survive as no-break spaces; Markdown drops plain ones.
+    private func verseLine(
+        _ line: [StructuredContent.Inline]
+    ) -> String {
+        let text = inline(line)
+        let lead = text.prefix { $0 == " " }
+        return String(repeating: "\u{00A0}", count: lead.count) + text.dropFirst(lead.count)
+    }
+}

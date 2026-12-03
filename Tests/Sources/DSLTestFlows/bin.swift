@@ -31,10 +31,77 @@ enum DSLFlowSuite {
         Test("provenance-rules") { try provenanceRules() }
         Test("provenance-sentence") { try provenanceSentence() }
         Test("theme-tokens") { try themeTokens() }
+        Test("structured-content-markdown") { try structuredContentMarkdown() }
     }
 
     static let author = ProvenancePerson(rawValue: "Ada")
     static let reviewer = ProvenancePerson(rawValue: "Ben")
+
+    static func structuredContentMarkdown() throws {
+        let writer = StructuredContentMarkdown()
+        let content: StructuredContent = .collection([
+            .heading(level: 2, anchor: nil, content: [.text("Title")]),
+            .paragraph([
+                .text("A "),
+                .strong([.text("bold")]),
+                .text(" and "),
+                .emphasis([.text("soft")]),
+                .text(" line\nwith "),
+                .code("code"),
+                .text(", "),
+                .link(target: .external("https://example.org"), content: [.text("a link")]),
+            ]),
+            .list(style: .ordered, items: [
+                .paragraph([.text("one")]),
+                .collection([
+                    .paragraph([.text("two")]),
+                    .list(style: .unordered, items: [.paragraph([.text("nested")])]),
+                ]),
+            ]),
+            .quote(.paragraph([.text("Said.")]), attribution: [.text("Someone")]),
+            .table(
+                header: [.paragraph([.text("a|b")]), .paragraph([.text("c")])],
+                rows: [[.paragraph([.text("1")]), .paragraph([.text("2")])]]
+            ),
+            .code(language: "swift", source: "let x = 1"),
+            .rule,
+        ])
+
+        try Expect.equal(
+            writer.markdown(content),
+            """
+            ## Title
+
+            A **bold** and *soft* line with `code`, [a link](https://example.org)
+
+            1. one
+            2. two
+              - nested
+
+            > Said.
+            >
+            > — Someone
+
+            | a\\|b | c |
+            | --- | --- |
+            | 1 | 2 |
+
+            ```swift
+            let x = 1
+            ```
+
+            * * *
+            """,
+            "markdown blocks and inlines"
+        )
+
+        try Expect.equal(
+            StructuredContentMarkdown(capabilities: .plainText)
+                .inline(.link(target: .external("https://example.org"), content: [.text("site")])),
+            "site (https://example.org)",
+            "a target without hyperlinks shows the URL"
+        )
+    }
 
     static func provenanceRules() throws {
         func violation(_ raw: Provenance.Raw) -> Provenance.Violation? {
