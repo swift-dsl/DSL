@@ -31,6 +31,7 @@ enum DSLFlowSuite {
         Test("provenance-rules") { try provenanceRules() }
         Test("provenance-sentence") { try provenanceSentence() }
         Test("theme-tokens") { try themeTokens() }
+        Test("theme-language") { try themeLanguage() }
         Test("structured-content-markdown") { try structuredContentMarkdown() }
     }
 
@@ -222,5 +223,60 @@ enum DSLFlowSuite {
         let theme = Theme(tokens: tokens)
         let decoded = try JSONDecoder().decode(Theme.self, from: JSONEncoder().encode(theme))
         try Expect.equal(decoded, theme, "codable round trip")
+    }
+
+    /// The expected values are what design.lan's script computes for the
+    /// same language (run in node): the page previews exactly what Swift
+    /// ships.
+    static func themeLanguage() throws {
+        let helder = Theme.Language(
+            name: "Helder",
+            palette: .init(
+                neutral: .init(hue: 235, chroma: 0.012),
+                brand: .init(hex: 0x0F4C81),
+                accent: .init(hex: 0x0081F8),
+                focus: .init(hex: 0x0F4C81)
+            ),
+            typography: .init(
+                families: .init(body: "Instrument Sans", heading: "Instrument Sans", mono: "DM Mono")
+            ),
+            shape: .init(radius: 10),
+            layering: .init(
+                page: .init(light: 0.972, dark: 0.185),
+                step: .init(light: 0.024, dark: 0.038)
+            ),
+            transparency: .init(scrim: 0.48)
+        )
+        let tokens = helder.tokens()
+
+        func hex(_ role: Theme.Tokens.Color, _ scheme: Theme.Scheme = .light) -> String? {
+            tokens.color(role, scheme: scheme)?.hex
+        }
+
+        try Expect.equal(hex(.surface), "#eef7fd", "page from the neutral")
+        try Expect.equal(hex(.text_muted), "#5e6f79", "muted solved to 4.5:1 on soft")
+        try Expect.equal(hex(.accent), "#006bd0", "accent darkened for text")
+        try Expect.equal(hex(.accent_mark), "#0081f8", "accent kept for marks")
+        try Expect.equal(hex(.focus), "#0f4c81", "focus kept")
+        try Expect.equal(hex(.success), "#007d37", "status solved")
+        try Expect.equal(hex(.surface, .dark), "#0b1419", "dark page")
+        try Expect.equal(hex(.accent, .dark), "#1e8aff", "dark accent lightened")
+        try Expect.equal(hex(.brand, .dark), "#4e87c0", "dark brand lightened")
+        try Expect.equal(hex(.accent_contrast, .dark), "#060f14", "dark text on accent")
+        try Expect.equal(tokens.sizes[.m], .init(minimum: 1, maximum: 1.0625), "body size")
+        try Expect.equal(tokens.sizes[.xl], .init(minimum: 1.3087, maximum: 1.53), "xl size")
+        try Expect.equal(tokens.radii[.l], 1, "radius l = 1.6 × base")
+        try Expect.equal(tokens.lineHeights[.xl], 1.325, "xl line height")
+        try Expect.equal(tokens.shadows[.low], "0 1px 2px oklch(0.25 0.024 235 / 0.08)", "shadow tinted by the neutral")
+
+        let failing = helder.checks().filter { !$0.passed }.map(\.name)
+        try Expect.equal(failing, [], "every check passes")
+        try Expect.equal(Theme.Language.standard.checks().filter { !$0.passed }.map(\.name), [], "standard passes")
+
+        let small = tokens.sizes[.xs]!
+        try Expect.true(small.maximum >= small.minimum, "small steps never shrink as the screen widens")
+
+        let decoded = try JSONDecoder().decode(Theme.Language.self, from: JSONEncoder().encode(helder))
+        try Expect.equal(decoded, helder, "codable round trip")
     }
 }

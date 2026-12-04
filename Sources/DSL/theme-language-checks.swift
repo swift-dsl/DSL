@@ -1,0 +1,156 @@
+public extension Theme.Language {
+    /// One measured rule: `value` must reach `target`.
+    struct Check:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public enum Topic:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CaseIterable
+        {
+            case palette
+            case typography
+            case transparency
+            case motion
+        }
+
+        public var topic: Topic
+        public var name: String
+        /// Nil for checks that hold for both schemes.
+        public var scheme: Theme.Scheme?
+        public var value: Double
+        public var target: Double
+
+        public init(
+            topic: Topic,
+            name: String,
+            scheme: Theme.Scheme? = nil,
+            value: Double,
+            target: Double
+        ) {
+            self.topic = topic
+            self.name = name
+            self.scheme = scheme
+            self.value = value
+            self.target = target
+        }
+
+        public var passed: Bool {
+            value >= target
+        }
+    }
+
+    /// Every check on the computed tokens: contrast of each text and
+    /// mark pair in both schemes, text on glass over the lightest and
+    /// darkest backdrop, a type scale that grows with the viewport and
+    /// ascends, durations in order.
+    func checks() -> [Check] {
+        let tokens = tokens()
+        var checks: [Check] = []
+
+        let pairs: [(String, Theme.Tokens.Color, Theme.Tokens.Color, Double)] = [
+            ("text on surface", .text, .surface, contrast.text),
+            ("text on soft", .text, .surface_soft, contrast.text),
+            ("muted on surface", .text_muted, .surface, contrast.text),
+            ("muted on soft", .text_muted, .surface_soft, contrast.text),
+            ("muted on overlay", .text_muted, .surface_overlay, contrast.text),
+            ("link on surface", .link, .surface, contrast.text),
+            ("link on soft", .link, .surface_soft, contrast.text),
+            ("text on accent", .accent_contrast, .accent, contrast.text),
+            ("text on brand", .brand_contrast, .brand, contrast.text),
+            ("brand on surface", .brand, .surface, contrast.text),
+            ("accent mark on surface", .accent_mark, .surface, contrast.ui),
+            ("focus on surface", .focus, .surface, contrast.ui),
+            ("focus on raised", .focus, .surface_raised, contrast.ui),
+            ("success on surface", .success, .surface, contrast.text),
+            ("warning on surface", .warning, .surface, contrast.text),
+            ("danger on surface", .danger, .surface, contrast.text),
+            ("info on surface", .info, .surface, contrast.text),
+        ]
+
+        for scheme in Theme.Scheme.allCases {
+            for (name, foreground, background, target) in pairs {
+                guard let a = tokens.color(foreground, scheme: scheme),
+                      let b = tokens.color(background, scheme: scheme)
+                else {
+                    continue
+                }
+
+                checks.append(
+                    .init(
+                        topic: .palette,
+                        name: name,
+                        scheme: scheme,
+                        value: a.contrast(with: b),
+                        target: target
+                    )
+                )
+            }
+
+            if let raised = tokens.color(.surface_raised, scheme: scheme),
+               let text = tokens.color(.text, scheme: scheme)
+            {
+                for (backdrop, color) in [("white", ThemeColor(hex: 0xFFFFFF)), ("black", ThemeColor(hex: 0x000000))] {
+                    let glass = raised.over(color, opacity: transparency.glass.opacity)
+                    checks.append(
+                        .init(
+                            topic: .transparency,
+                            name: "text on glass over \(backdrop)",
+                            scheme: scheme,
+                            value: text.contrast(with: glass),
+                            target: contrast.text
+                        )
+                    )
+                }
+            }
+        }
+
+        var previous: Theme.Tokens.Fluid?
+        for (size, step) in Self.steps {
+            let fluid = fluid(step)
+            checks.append(
+                .init(
+                    topic: .typography,
+                    name: "\(size.rawValue) grows with the viewport (max − min, rem)",
+                    value: Self.rounded(fluid.maximum - fluid.minimum),
+                    target: 0
+                )
+            )
+
+            if let previous {
+                checks.append(
+                    .init(
+                        topic: .typography,
+                        name: "\(size.rawValue) larger than the step below at the narrow end (rem)",
+                        value: Self.rounded(fluid.minimum - previous.minimum),
+                        target: 0.001
+                    )
+                )
+            }
+            previous = fluid
+        }
+
+        checks.append(
+            .init(
+                topic: .motion,
+                name: "normal no faster than fast (ms)",
+                value: Double(motion.normal - motion.fast),
+                target: 0
+            )
+        )
+        checks.append(
+            .init(
+                topic: .motion,
+                name: "slow no faster than normal (ms)",
+                value: Double(motion.slow - motion.normal),
+                target: 0
+            )
+        )
+
+        return checks
+    }
+}
