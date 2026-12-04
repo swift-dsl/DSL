@@ -10,13 +10,27 @@ public struct StructuredContentMarkdown:
 {
     public let resolver: any StructuredContentURLResolving
     public let capabilities: RenderCapabilities
+    /// Prefixed to root-relative URLs (`/aanbod/` →
+    /// `https://example.org/aanbod/`), for text read away from its site
+    /// (llms-full); nil keeps them root-relative.
+    public let base: String?
 
     public init(
         resolver: any StructuredContentURLResolving = StructuredContentURLTable(),
-        capabilities: RenderCapabilities = .markdown
+        capabilities: RenderCapabilities = .markdown,
+        base: String? = nil
     ) {
         self.resolver = resolver
         self.capabilities = capabilities
+        self.base = base.map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
+    }
+
+    /// `url` made absolute on `base` when it is root-relative.
+    public func absolute(
+        _ url: String
+    ) -> String {
+        guard let base, url.hasPrefix("/"), !url.hasPrefix("//") else { return url }
+        return base + url
     }
 
     /// Blocks are separated by one blank line; every line of a block starts
@@ -135,8 +149,8 @@ public struct StructuredContentMarkdown:
         case .link(let target, let inner):
             let text = inline(inner)
             switch capabilities.link(target, content: inner, resolver: resolver) {
-            case .hyperlink(let url): return "[\(text)](\(url))"
-            case .textWithURL(let url): return "\(text) (\(url))"
+            case .hyperlink(let url): return "[\(text)](\(absolute(url)))"
+            case .textWithURL(let url): return "\(text) (\(absolute(url)))"
             case .text: return text
             }
 
@@ -200,8 +214,8 @@ public struct StructuredContentMarkdown:
         alt: String
     ) -> String {
         switch capabilities.image(source, resolver: resolver) {
-        case .image(let url): return "![\(Self.text(alt))](\(url))"
-        case .link(let url): return "[\(Self.text(alt))](\(url))"
+        case .image(let url): return "![\(Self.text(alt))](\(absolute(url)))"
+        case .link(let url): return "[\(Self.text(alt))](\(absolute(url)))"
         case .alt: return "*" + Self.text(alt) + "*"
         }
     }

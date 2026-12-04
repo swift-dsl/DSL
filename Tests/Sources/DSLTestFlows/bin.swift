@@ -102,6 +102,22 @@ enum DSLFlowSuite {
             "site (https://example.org)",
             "a target without hyperlinks shows the URL"
         )
+
+        let away = StructuredContentMarkdown(
+            resolver: StructuredContentURLTable(pages: [.init(rawValue: "guide"): "/guide/"]),
+            base: "https://example.org/"
+        )
+        try Expect.equal(
+            away.inline([
+                .link(target: .page(.init(rawValue: "guide"), anchor: nil), content: [.text("guide")]),
+                .text(", "),
+                .link(target: .external("//cdn.example.org/x"), content: [.text("cdn")]),
+                .text(", "),
+                .link(target: .external("https://other.org/"), content: [.text("other")]),
+            ]),
+            "[guide](https://example.org/guide/), [cdn](//cdn.example.org/x), [other](https://other.org/)",
+            "a base makes root-relative URLs absolute, others stay"
+        )
     }
 
     static func provenanceRules() throws {
