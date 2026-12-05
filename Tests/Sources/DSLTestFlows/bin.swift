@@ -118,6 +118,28 @@ enum DSLFlowSuite {
             "[guide](https://example.org/guide/), [cdn](//cdn.example.org/x), [other](https://other.org/)",
             "a base makes root-relative URLs absolute, others stay"
         )
+
+        try Expect.equal(
+            writer.markdown(.collection([
+                .paragraph([.text("# not a heading, *not* bold, snake_case, [x] <b>")]),
+                .paragraph([.text("- not a list")]),
+                .paragraph([.text("1. not a list either")]),
+                .paragraph([.text("2026 was good. -5 degrees")]),
+                .paragraph([.code("a `tick`"), .text(" "), .link(target: .external("/a b (c)"), content: [.text("odd")])]),
+            ])),
+            """
+            \\# not a heading, \\*not\\* bold, snake\\_case, \\[x\\] \\<b>
+
+            \\- not a list
+
+            1\\. not a list either
+
+            2026 was good. -5 degrees
+
+            `` a `tick` `` [odd](</a b (c)>)
+            """,
+            "text reads as itself: markers escaped, code spans and destinations hold their characters"
+        )
     }
 
     static func provenanceRules() throws {

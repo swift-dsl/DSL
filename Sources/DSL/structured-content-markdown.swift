@@ -46,7 +46,7 @@ public struct StructuredContentMarkdown:
                 .joined(separator: "\n\n")
 
         case .paragraph(let inlines):
-            return indent + inline(inlines)
+            return indent + Self.blockStart(inline(inlines))
 
         case .code(let language, let source):
             return "```\(language ?? "")\n\(source)\n```"
@@ -135,10 +135,10 @@ public struct StructuredContentMarkdown:
     ) -> String {
         switch value {
         case .text(let text):
-            return Self.text(text)
+            return Self.escaped(Self.text(text))
 
         case .code(let code):
-            return "`\(code)`"
+            return Self.codeSpan(code)
 
         case .emphasis(let inner):
             return "*" + inline(inner) + "*"
@@ -149,7 +149,7 @@ public struct StructuredContentMarkdown:
         case .link(let target, let inner):
             let text = inline(inner)
             switch capabilities.link(target, content: inner, resolver: resolver) {
-            case .hyperlink(let url): return "[\(text)](\(absolute(url)))"
+            case .hyperlink(let url): return "[\(text)](\(Self.destination(absolute(url))))"
             case .textWithURL(let url): return "\(text) (\(absolute(url)))"
             case .text: return text
             }
@@ -170,6 +170,74 @@ public struct StructuredContentMarkdown:
         _ text: String
     ) -> String {
         String(text.map { $0 == "\n" ? " " : $0 })
+    }
+
+    /// Text that reads as itself, not as Markdown: `\`, `` ` ``, `*`, `_`,
+    /// `[`, `]` and `<` are escaped. Line starts are `blockStart`'s.
+    public static func escaped(
+        _ text: String
+    ) -> String {
+        var result = ""
+        result.reserveCapacity(text.count)
+        for character in text {
+            switch character {
+            case "\\", "`", "*", "_", "[", "]", "<":
+                result.append("\\")
+            default:
+                break
+            }
+            result.append(character)
+        }
+        return result
+    }
+
+    /// A paragraph that would start a heading, quote, list or thematic
+    /// break (`# `, `> `, `- `, `+ `, `1. `, `===`) gets its marker
+    /// escaped.
+    static func blockStart(
+        _ text: String
+    ) -> String {
+        guard let first = text.first else { return text }
+        switch first {
+        case "#", ">", "=":
+            return "\\" + text
+        case "-", "+":
+            let rest = text.dropFirst()
+            return rest.isEmpty || rest.first == " " || rest.allSatisfy({ $0 == first }) ? "\\" + text : text
+        default:
+            let digits = text.prefix { $0.isASCII && $0.isNumber }
+            let after = text.dropFirst(digits.count)
+            guard !digits.isEmpty, digits.count <= 9,
+                  let marker = after.first, marker == "." || marker == ")",
+                  after.dropFirst().isEmpty || after.dropFirst().first == " "
+            else {
+                return text
+            }
+            return digits + "\\" + after
+        }
+    }
+
+    /// A code span that holds its backticks: fenced with one more backtick
+    /// than its longest run, padded when it starts or ends with one.
+    static func codeSpan(
+        _ code: String
+    ) -> String {
+        var longest = 0
+        var run = 0
+        for character in code {
+            run = character == "`" ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        guard longest > 0 else { return "`" + code + "`" }
+        let fence = String(repeating: "`", count: longest + 1)
+        return fence + " " + code + " " + fence
+    }
+
+    /// A link destination: in `<…>` when it holds spaces or parentheses.
+    static func destination(
+        _ url: String
+    ) -> String {
+        url.contains(where: { $0 == " " || $0 == "(" || $0 == ")" }) ? "<" + url + ">" : url
     }
 
     /// A table cell: pipes are escaped, line breaks (several entries)
@@ -214,9 +282,9 @@ public struct StructuredContentMarkdown:
         alt: String
     ) -> String {
         switch capabilities.image(source, resolver: resolver) {
-        case .image(let url): return "![\(Self.text(alt))](\(absolute(url)))"
-        case .link(let url): return "[\(Self.text(alt))](\(absolute(url)))"
-        case .alt: return "*" + Self.text(alt) + "*"
+        case .image(let url): return "![\(Self.escaped(Self.text(alt)))](\(Self.destination(absolute(url))))"
+        case .link(let url): return "[\(Self.escaped(Self.text(alt)))](\(Self.destination(absolute(url))))"
+        case .alt: return "*" + Self.escaped(Self.text(alt)) + "*"
         }
     }
 
