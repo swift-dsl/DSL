@@ -323,6 +323,8 @@ enum DSLFlowSuite {
         try Expect.equal(tokens.spaces[.m], .init(1), "fixed spacing by default")
         try Expect.equal(tokens.effects[.focus_halo], "none", "one-colour ring by default")
         try Expect.equal(tokens.tracking[.display], 0, "no tracking by default")
+        try Expect.equal(tokens.radii[.pill], 999, "pill controls by default")
+        try Expect.equal(Theme.Language(shape: .init(radius: 0, controls: .box)).tokens().radii[.pill], 0, "square controls follow the base radius")
     }
 
     /// Navy ink on a warm page, a dark button turning brand, a display

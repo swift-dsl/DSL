@@ -73,7 +73,7 @@ public extension Theme.Language {
                 .s: Self.rem((shape.radius * 0.5).rounded()),
                 .m: Self.rem(shape.radius),
                 .l: Self.rem((shape.radius * 1.6).rounded()),
-                .pill: 999,
+                .pill: shape.controls == .pill ? 999 : Self.rem(shape.radius),
             ],
             radiusNesting: shape.nesting == .concentric ? 1 : 0,
             spaces: Dictionary(

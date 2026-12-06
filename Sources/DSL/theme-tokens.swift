@@ -364,7 +364,8 @@ public extension Theme {
         public var headingStyle: String
         /// The reading width of running text, in `ch`.
         public var measure: Double
-        /// In rem; `pill` is any large value.
+        /// In rem; `pill` (controls) is any large value, or the base radius
+        /// for square-cornered controls.
         public var radii: [Radius: Double]
         /// How a box's radius follows its container's: 1 = concentric
         /// (outer radius minus the padding between), 0 = the same radius.

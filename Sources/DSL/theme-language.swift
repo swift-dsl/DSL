@@ -500,17 +500,33 @@ public extension Theme.Language {
             case uniform
         }
 
-        /// The base radius (px): `m`. `s` is half, `l` is 1.6×, buttons
-        /// and chips are pills.
+        /// Buttons, chips and segmented controls: fully round, or the
+        /// base radius like every other box (an editorial, square look).
+        public enum Controls:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CaseIterable
+        {
+            case pill
+            case box
+        }
+
+        /// The base radius (px): `m`. `s` is half, `l` is 1.6×; `pill` is
+        /// for controls.
         public var radius: Double
         public var nesting: Nesting
+        public var controls: Controls
 
         public init(
             radius: Double = 8,
-            nesting: Nesting = .concentric
+            nesting: Nesting = .concentric,
+            controls: Controls = .pill
         ) {
             self.radius = radius
             self.nesting = nesting
+            self.controls = controls
         }
     }
 
