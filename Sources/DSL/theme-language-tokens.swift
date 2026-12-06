@@ -167,7 +167,7 @@ public extension Theme.Language {
             let raised = neutral(min(0.998, page + step), 0.35)
             let grounds = [surface, soft, raised]
             let text = inked ? Self.solve(palette.ink, against: grounds, target: target, direction: -1) : neutral(0.205, 2.4)
-            let muted = inked ? OKLCH(lightness: 0.66, chroma: ink.chroma * 0.5, hue: ink.hue) : neutral(0.66, 2.2).oklch
+            let muted = inked ? ThemeColor(OKLCH(lightness: 0.66, chroma: ink.chroma * 0.5, hue: ink.hue)) : neutral(0.66, 2.2)
             let accent = Self.solve(palette.accent, against: grounds + [white], target: target, direction: -1)
             let tinted = ThemeColor(OKLCH(lightness: max(0, page - step), chroma: brandIn.chroma * palette.tint, hue: brandIn.hue))
 
@@ -218,7 +218,7 @@ public extension Theme.Language {
             let accent = Self.solve(palette.accent, against: grounds, target: target, direction: 1)
             let brand = Self.solve(palette.brand, against: [surface, raised], target: target, direction: 1)
             let text = inked ? ThemeColor(OKLCH(lightness: 0.955, chroma: ink.chroma * 0.15, hue: ink.hue)) : neutral(0.955, 0.8)
-            let muted = inked ? OKLCH(lightness: 0.6, chroma: ink.chroma * 0.4, hue: ink.hue) : neutral(0.6, 1.8).oklch
+            let muted = inked ? ThemeColor(OKLCH(lightness: 0.6, chroma: ink.chroma * 0.4, hue: ink.hue)) : neutral(0.6, 1.8)
             let tinted = ThemeColor(OKLCH(lightness: min(1, page + 1.5 * step), chroma: brandIn.chroma * palette.tint * 1.5, hue: brandIn.hue))
 
             colors = [
