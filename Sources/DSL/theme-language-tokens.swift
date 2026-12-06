@@ -8,15 +8,26 @@ public extension Theme.Language {
         let k = palette.neutral.chroma
         let h = palette.neutral.hue
         let strength = max(0, layering.shadow)
-        let tint = Self.number(k * 2)
+        let light = colors(.light)
+        let dark = colors(.dark)
+        // light shadows: the neutral's hue at a fixed darkness, or the text colour itself
+        let shade: String
+        switch layering.shadowTint {
+        case .neutral:
+            shade = "0.25 \(Self.number(k * 2)) \(Self.number(h))"
+        case .text:
+            let text = (light[.text] ?? ThemeColor(hex: 0x000000)).oklch
+            shade = "\(Self.number(text.lightness)) \(Self.number(text.chroma)) \(Self.number(text.hue))"
+        }
+        let deep = layering.shadowTint == .neutral ? "0.2 \(Self.number(k * 2)) \(Self.number(h))" : shade
 
         func alpha(_ value: Double) -> String {
             Self.number(min(1, value * strength))
         }
 
         return Theme.Tokens(
-            colors: colors(.light),
-            darkColors: colors(.dark),
+            colors: light,
+            darkColors: dark,
             fonts: [
                 .body: Self.stack(typography.families.body, mono: false),
                 .heading: Self.stack(typography.families.heading, mono: false),
@@ -24,7 +35,9 @@ public extension Theme.Language {
             ],
             sizes: Dictionary(
                 uniqueKeysWithValues: Self.steps.map { size, step in
-                    (size, fluid(step))
+                    (size, size == .display && typography.hasDisplay
+                        ? .init(minimum: Self.rem(typography.display.min), maximum: Self.rem(typography.display.max))
+                        : fluid(step))
                 }
             ),
             lineHeight: typography.lineHeight.body,
@@ -37,6 +50,25 @@ public extension Theme.Language {
                 minimum: typography.viewport.min,
                 maximum: typography.viewport.max
             ),
+            weights: [
+                .body: typography.weights.body,
+                .strong: typography.weights.strong,
+                .heading: typography.weights.heading,
+                .label: typography.weights.label,
+            ],
+            tracking: Dictionary(
+                uniqueKeysWithValues: Self.steps.map { size, step in
+                    (size, tracking(step))
+                }
+            ),
+            label: .init(
+                size: Theme.Tokens.Size(rawValue: typography.label.size.rawValue) ?? .xs,
+                uppercase: typography.label.textCase == .uppercase,
+                weight: typography.weights.label,
+                tracking: typography.tracking.label
+            ),
+            headingStyle: typography.headingStyle.rawValue,
+            measure: typography.measure,
             radii: [
                 .s: Self.rem((shape.radius * 0.5).rounded()),
                 .m: Self.rem(shape.radius),
@@ -46,19 +78,22 @@ public extension Theme.Language {
             radiusNesting: shape.nesting == .concentric ? 1 : 0,
             spaces: Dictionary(
                 uniqueKeysWithValues: Self.spaceSteps.map { space, multiple in
-                    (space, Self.rem(spacing.unit * spacing.density * multiple))
+                    let px = spacing.unit * spacing.density * multiple
+                    return (space, .init(minimum: Self.rem(px * spacing.fluid.min), maximum: Self.rem(px * spacing.fluid.max)))
                 }
             ),
             shadows: [
-                .low: "0 1px 2px oklch(0.25 \(tint) \(Self.number(h)) / \(alpha(0.08)))",
-                .medium: "0 4px 12px oklch(0.25 \(tint) \(Self.number(h)) / \(alpha(0.1)))",
-                .high: "0 16px 40px oklch(0.2 \(tint) \(Self.number(h)) / \(alpha(0.16)))",
+                .low: "0 1px 2px oklch(\(shade) / \(alpha(0.08)))",
+                .medium: "0 4px 12px oklch(\(shade) / \(alpha(0.1)))",
+                .high: "0 16px 40px oklch(\(deep) / \(alpha(0.16)))",
             ],
             darkShadows: [
                 .low: "0 1px 2px oklch(0 0 0 / \(alpha(0.4)))",
                 .medium: "0 4px 14px oklch(0 0 0 / \(alpha(0.45))), inset 0 1px 0 oklch(1 0 0 / 0.04)",
                 .high: "0 18px 48px oklch(0 0 0 / \(alpha(0.55))), inset 0 1px 0 oklch(1 0 0 / 0.05)",
             ],
+            effects: effects(light, scheme: .light),
+            darkEffects: effects(dark, scheme: .dark),
             durations: [
                 .fast: motion.fast,
                 .normal: motion.normal,
@@ -113,6 +148,16 @@ public extension Theme.Language {
             OKLCH(lightness: 0.64, chroma: palette.status.chroma, hue: hue)
         }
 
+        // text in the neutral's family, or in the ink's own hue
+        let ink = palette.ink.oklch
+        let inked = palette.text == .ink
+        let brandIn = palette.brand.oklch
+
+        func lightened(_ color: ThemeColor, _ by: Double) -> ThemeColor {
+            let c = color.oklch
+            return ThemeColor(OKLCH(lightness: min(1, max(0, c.lightness + by)), chroma: c.chroma, hue: c.hue))
+        }
+
         var colors: [Theme.Tokens.Color: ThemeColor] = [:]
 
         switch scheme {
@@ -120,9 +165,11 @@ public extension Theme.Language {
             let surface = neutral(page, 1)
             let soft = neutral(page - step, 1.25)
             let raised = neutral(min(0.998, page + step), 0.35)
-            let text = neutral(0.205, 2.4)
             let grounds = [surface, soft, raised]
+            let text = inked ? Self.solve(palette.ink, against: grounds, target: target, direction: -1) : neutral(0.205, 2.4)
+            let muted = inked ? OKLCH(lightness: 0.66, chroma: ink.chroma * 0.5, hue: ink.hue) : neutral(0.66, 2.2).oklch
             let accent = Self.solve(palette.accent, against: grounds + [white], target: target, direction: -1)
+            let tinted = ThemeColor(OKLCH(lightness: max(0, page - step), chroma: brandIn.chroma * palette.tint, hue: brandIn.hue))
 
             colors = [
                 .surface: surface,
@@ -133,19 +180,34 @@ public extension Theme.Language {
                 .border: neutral(page - 5 * step, 1.6),
                 .border_subtle: neutral(page - 2.5 * step, 1.3),
                 .text: text,
-                .text_muted: Self.solve(neutral(0.66, 2.2), against: grounds, target: target, direction: -1),
+                .text_muted: Self.solve(muted, against: grounds, target: target, direction: -1),
                 .brand: palette.brand,
                 .brand_contrast: Self.readable(on: palette.brand, choices: [white, text]),
+                .brand_soft: tinted,
                 .accent: accent,
                 .accent_contrast: Self.readable(on: accent, choices: [white, text]),
                 .accent_mark: Self.solve(palette.accent, against: [surface], target: ui, direction: -1),
                 .link: accent,
-                .focus: Self.solve(palette.focus, against: grounds, target: ui, direction: -1),
+                .focus: states.focus.style == .twoTone ? palette.focus : Self.solve(palette.focus, against: grounds, target: ui, direction: -1),
                 .success: Self.solve(status(palette.status.success), against: grounds, target: target, direction: -1),
                 .warning: Self.solve(status(palette.status.warning), against: grounds, target: target, direction: -1),
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: -1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: -1),
             ]
+            switch palette.action {
+            case .accent:
+                colors[.action] = accent
+                colors[.action_contrast] = colors[.accent_contrast]
+                colors[.action_hover] = lightened(accent, -0.06)
+            case .brand:
+                colors[.action] = palette.brand
+                colors[.action_contrast] = colors[.brand_contrast]
+                colors[.action_hover] = text
+            case .ink:
+                colors[.action] = text
+                colors[.action_contrast] = Self.readable(on: text, choices: [white, surface])
+                colors[.action_hover] = palette.brand
+            }
 
         case .dark:
             let surface = neutral(page, 1.4)
@@ -155,6 +217,9 @@ public extension Theme.Language {
             let grounds = [surface, soft, raised, overlay]
             let accent = Self.solve(palette.accent, against: grounds, target: target, direction: 1)
             let brand = Self.solve(palette.brand, against: [surface, raised], target: target, direction: 1)
+            let text = inked ? ThemeColor(OKLCH(lightness: 0.955, chroma: ink.chroma * 0.15, hue: ink.hue)) : neutral(0.955, 0.8)
+            let muted = inked ? OKLCH(lightness: 0.6, chroma: ink.chroma * 0.4, hue: ink.hue) : neutral(0.6, 1.8).oklch
+            let tinted = ThemeColor(OKLCH(lightness: min(1, page + 1.5 * step), chroma: brandIn.chroma * palette.tint * 1.5, hue: brandIn.hue))
 
             colors = [
                 .surface: surface,
@@ -164,23 +229,65 @@ public extension Theme.Language {
                 .surface_strong: neutral(page + 4 * step, 1.5),
                 .border: neutral(page + 5 * step, 1.5),
                 .border_subtle: neutral(page + 2.75 * step, 1.4),
-                .text: neutral(0.955, 0.8),
-                .text_muted: Self.solve(neutral(0.6, 1.8), against: grounds, target: target, direction: 1),
+                .text: text,
+                .text_muted: Self.solve(muted, against: grounds, target: target, direction: 1),
                 .brand: brand,
                 .brand_contrast: Self.readable(on: brand, choices: [white, soft]),
+                .brand_soft: tinted,
                 .accent: accent,
                 .accent_contrast: Self.readable(on: accent, choices: [white, soft]),
                 .accent_mark: accent,
                 .link: accent,
-                .focus: Self.solve(palette.accent, against: [surface, raised, overlay], target: ui, direction: 1),
+                .focus: states.focus.style == .twoTone ? palette.focus : Self.solve(palette.accent, against: [surface, raised, overlay], target: ui, direction: 1),
                 .success: Self.solve(status(palette.status.success), against: grounds, target: target, direction: 1),
                 .warning: Self.solve(status(palette.status.warning), against: grounds, target: target, direction: 1),
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: 1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: 1),
             ]
+            switch palette.action {
+            case .accent:
+                colors[.action] = accent
+                colors[.action_contrast] = colors[.accent_contrast]
+                colors[.action_hover] = lightened(accent, 0.06)
+            case .brand:
+                colors[.action] = brand
+                colors[.action_contrast] = colors[.brand_contrast]
+                colors[.action_hover] = text
+            case .ink:
+                colors[.action] = text
+                colors[.action_contrast] = Self.readable(on: text, choices: [white, soft])
+                colors[.action_hover] = brand
+            }
         }
 
         return colors
+    }
+
+    /// The selection ring (brand at the selection opacity), the focus
+    /// halo (two-tone: a text-coloured band between the control and the
+    /// ring) and the photo overlay (the light scheme's text colour, in
+    /// both schemes: photos stay dark under their captions).
+    func effects(
+        _ colors: [Theme.Tokens.Color: ThemeColor],
+        scheme: Theme.Scheme
+    ) -> [Theme.Tokens.Effect: String] {
+        func rgb(_ color: ThemeColor?, _ alpha: Double) -> String {
+            let c = color ?? ThemeColor(hex: 0x000000)
+            return "rgb(\(c.red) \(c.green) \(c.blue) / \(Self.number(alpha)))"
+        }
+
+        let opacity = scheme == .light ? states.selection.opacity : min(1, states.selection.opacity * 1.6)
+        var effects: [Theme.Tokens.Effect: String] = [
+            .selection: "0 0 0 \(Self.number(states.selection.width))px \(rgb(colors[.brand], opacity))",
+            .focus_halo: states.focus.style == .twoTone
+                ? "0 0 0 \(Self.number(states.focus.offset))px \(colors[.text]?.hex ?? "#000000")"
+                : "none",
+        ]
+        if scheme == .light {
+            let ink = colors[.text]
+            effects[.photo] = "linear-gradient(180deg, \(rgb(ink, transparency.photo.top)) 0, \(rgb(ink, transparency.photo.middle)) 42%, \(rgb(ink, 0)) 62%)"
+        }
+        return effects
     }
 
     /// The type step's size: px from base and ratio, at both viewport ends.
@@ -195,6 +302,18 @@ public extension Theme.Language {
             minimum: Self.rem(typography.base.min * Self.power(narrow, step)),
             maximum: Self.rem(typography.base.max * Self.power(typography.ratio.max, step))
         )
+    }
+
+    /// Body and below: 0. Heading steps run from `tracking.heading` (the
+    /// step above body) to `tracking.display` (the display step).
+    func tracking(
+        _ step: Int
+    ) -> Double {
+        guard step > 0 else {
+            return 0
+        }
+        let share = Double(step - 1) / 3
+        return Self.rounded(typography.tracking.heading + (typography.tracking.display - typography.tracking.heading) * share)
     }
 
     func lineHeight(
@@ -295,6 +414,14 @@ extension Theme.Language {
             return "ui-serif, Georgia, \"Times New Roman\", serif"
         case "serif", "sans-serif", "monospace", "ui-sans-serif", "ui-rounded":
             return family
+        case _ where family.contains(","):
+            // a stack of its own (`EB Garamond, serif`): kept, the first name quoted
+            let names = family.split(separator: ",").map { part in
+                String(String(part.drop { $0 == " " }.reversed()).drop { $0 == " " }.reversed())
+            }
+            return names.enumerated().map { index, name in
+                index == 0 && name.contains(" ") ? "\"\(name)\"" : name
+            }.joined(separator: ", ")
         default:
             return "\"\(family)\", " + (mono ? monospace : sans)
         }

@@ -32,6 +32,7 @@ enum DSLFlowSuite {
         Test("provenance-sentence") { try provenanceSentence() }
         Test("theme-tokens") { try themeTokens() }
         Test("theme-language") { try themeLanguage() }
+        Test("theme-language-expression") { try themeLanguageExpression() }
         Test("structured-content-markdown") { try structuredContentMarkdown() }
     }
 
@@ -316,5 +317,71 @@ enum DSLFlowSuite {
 
         let decoded = try JSONDecoder().decode(Theme.Language.self, from: JSONEncoder().encode(helder))
         try Expect.equal(decoded, helder, "codable round trip")
+
+        // the additions leave a language that does not use them as it was
+        try Expect.equal(hex(.action), hex(.accent), "action defaults to the accent")
+        try Expect.equal(tokens.spaces[.m], .init(1), "fixed spacing by default")
+        try Expect.equal(tokens.effects[.focus_halo], "none", "one-colour ring by default")
+        try Expect.equal(tokens.tracking[.display], 0, "no tracking by default")
+    }
+
+    /// Navy ink on a warm page, a dark button turning brand, a display
+    /// range, heading and label tracking, fluid spacing, a two-tone yellow
+    /// focus ring: what the artifacts.lan concepts are made of.
+    static func themeLanguageExpression() throws {
+        let language = Theme.Language(
+            name: "Pakketten",
+            palette: .init(
+                neutral: .init(hue: 91, chroma: 0.004),
+                brand: .init(hex: 0x0F4C81),
+                accent: .init(hex: 0x0081F8),
+                focus: .init(hex: 0xFFD24A),
+                ink: .init(hex: 0x0B1B2E),
+                text: .ink,
+                action: .ink
+            ),
+            typography: .init(
+                families: .init(body: "Inter", heading: "Inter", mono: "DM Mono"),
+                ratio: .init(min: 1.15, max: 1.25),
+                weights: .init(body: 400, strong: 600, heading: 500, label: 600),
+                tracking: .init(heading: -0.015, display: -0.03, label: 0.12),
+                display: .init(min: 32, max: 54)
+            ),
+            spacing: .init(fluid: .init(min: 0.75, max: 1.25)),
+            shape: .init(radius: 16),
+            layering: .init(page: .init(light: 0.97, dark: 0.185), step: .init(light: 0.028, dark: 0.038), shadow: 0.6, shadowTint: .text),
+            states: .init(focus: .init(width: 3, offset: 3, style: .twoTone), selection: .init(width: 5, opacity: 0.14))
+        )
+        let tokens = language.tokens()
+
+        func hex(_ role: Theme.Tokens.Color, _ scheme: Theme.Scheme = .light) -> String? {
+            tokens.color(role, scheme: scheme)?.hex
+        }
+
+        try Expect.equal(hex(.text), "#0b1b2e", "ink kept: it reads")
+        try Expect.equal(hex(.action), "#0b1b2e", "the button is ink")
+        try Expect.equal(hex(.action_contrast), "#ffffff", "white on ink")
+        try Expect.equal(hex(.action_hover), "#0f4c81", "brand on hover")
+        try Expect.equal(hex(.focus), "#ffd24a", "two-tone keeps the yellow")
+        try Expect.equal(tokens.effects[.focus_halo], "0 0 0 3px #0b1b2e", "the ink band carries the contrast")
+        try Expect.equal(tokens.sizes[.display], .init(minimum: 2, maximum: 3.375), "display 32–54px")
+        try Expect.equal(tokens.tracking[.l], -0.015, "first heading step")
+        try Expect.equal(tokens.tracking[.display], -0.03, "display step")
+        try Expect.equal(tokens.tracking[.m], 0, "body untouched")
+        try Expect.equal(tokens.label, .init(size: .xs, uppercase: true, weight: 600, tracking: 0.12), "label")
+        try Expect.equal(tokens.weights[.heading], 500, "heading weight")
+        try Expect.equal(tokens.spaces[.xl], .init(minimum: 1.5, maximum: 2.5), "xl 24–40px")
+        try Expect.true(tokens.shadows[.low]?.contains("253.881") == true, "shadows in the ink's hue: \(tokens.shadows[.low] ?? "")")
+        try Expect.true(tokens.effects[.selection]?.hasPrefix("0 0 0 5px rgb(15 76 129 / 0.14)") == true, "selection ring")
+        try Expect.true(tokens.effects[.photo]?.contains("rgb(11 27 46 / 0.6)") == true, "photo overlay in ink")
+
+        let brandSoft = tokens.color(.brand_soft)?.oklch.hue ?? 0
+        try Expect.true(brandSoft > 240 && brandSoft < 260, "brand soft in the brand's hue: \(brandSoft)")
+
+        let failing = language.checks().filter { !$0.passed }.map(\.name)
+        try Expect.equal(failing, [], "every check passes")
+
+        let decoded = try JSONDecoder().decode(Theme.Language.self, from: JSONEncoder().encode(language))
+        try Expect.equal(decoded, language, "codable round trip")
     }
 }

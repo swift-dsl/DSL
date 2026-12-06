@@ -119,23 +119,72 @@ public extension Theme.Language {
         /// on every surface.
         public var accent: ThemeColor
         /// The focus ring's starting colour (light scheme); dark mode
-        /// starts from the accent.
+        /// starts from the accent. A `.twoTone` ring keeps it as is.
         public var focus: ThemeColor
         public var status: Status
+        /// The text colour to start from when `text` is `.ink`: a navy ink
+        /// on a warm page, rather than the neutral's own near-black.
+        public var ink: ThemeColor
+        /// Where text takes its hue: the neutral (surfaces and text one
+        /// family) or `ink` (text its own colour).
+        public var text: TextSource
+        /// What a primary button is filled with.
+        public var action: Action
+        /// `brand_soft`'s chroma as a share of the brand's: the tinted fill
+        /// behind guarantees, check marks, selected rows.
+        public var tint: Double
 
         public init(
             neutral: Neutral = .init(),
             brand: ThemeColor = .init(hex: 0x1F2328),
             accent: ThemeColor = .init(hex: 0x0969DA),
             focus: ThemeColor = .init(hex: 0x0969DA),
-            status: Status = .init()
+            status: Status = .init(),
+            ink: ThemeColor = .init(hex: 0x1F2328),
+            text: TextSource = .neutral,
+            action: Action = .accent,
+            tint: Double = 0.12
         ) {
             self.neutral = neutral
             self.brand = brand
             self.accent = accent
             self.focus = focus
             self.status = status
+            self.ink = ink
+            self.text = text
+            self.action = action
+            self.tint = tint
         }
+    }
+
+    enum TextSource:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        /// The neutral's hue, near black (light) or near white (dark).
+        case neutral
+        /// `ink`, kept where it reads; muted text in its hue.
+        case ink
+    }
+
+    /// The primary action's fill, and what it turns to on hover.
+    enum Action:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        /// The accent (solved to read), a little darker on hover.
+        case accent
+        /// The brand, turning to the text colour on hover.
+        case brand
+        /// The text colour (a dark button on a light page), turning to the
+        /// brand on hover.
+        case ink
     }
 
     struct Neutral:
@@ -220,20 +269,148 @@ public extension Theme.Language {
         /// Viewport widths in px between which sizes grow.
         public var viewport: Span
         public var lineHeight: LineHeight
+        public var weights: Weights
+        /// Letter-spacing in em: headings tighten (negative) as they grow,
+        /// labels open up.
+        public var tracking: Tracking
+        /// The small label above headings, on terms and crumbs.
+        public var label: Label
+        /// The display step in px at the two viewport ends; 0 at both ends
+        /// takes the ratio's fourth step above body like every other step.
+        public var display: Span
+        /// Headings upright or italic (an editorial serif).
+        public var headingStyle: FontStyle
+        /// The reading width of running text, in characters.
+        public var measure: Double
 
         public init(
             families: Families = .init(),
             base: Span = .init(min: 16, max: 17),
             ratio: Span = .init(min: 1.144, max: 1.2),
             viewport: Span = .init(min: 360, max: 1280),
-            lineHeight: LineHeight = .init()
+            lineHeight: LineHeight = .init(),
+            weights: Weights = .init(),
+            tracking: Tracking = .init(),
+            label: Label = .init(),
+            display: Span = .init(min: 0, max: 0),
+            headingStyle: FontStyle = .normal,
+            measure: Double = 66
         ) {
             self.families = families
             self.base = base
             self.ratio = ratio
             self.viewport = viewport
             self.lineHeight = lineHeight
+            self.weights = weights
+            self.tracking = tracking
+            self.label = label
+            self.display = display
+            self.headingStyle = headingStyle
+            self.measure = measure
         }
+
+        /// Whether `display` is set (else the ratio decides).
+        public var hasDisplay: Bool {
+            display.min > 0 && display.max > 0
+        }
+    }
+
+    struct Weights:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var body: Int
+        /// Bold within text, buttons, prices.
+        public var strong: Int
+        public var heading: Int
+        public var label: Int
+
+        public init(
+            body: Int = 400,
+            strong: Int = 600,
+            heading: Int = 700,
+            label: Int = 600
+        ) {
+            self.body = body
+            self.strong = strong
+            self.heading = heading
+            self.label = label
+        }
+    }
+
+    /// Letter-spacing in em. Heading steps run from `heading` (the step
+    /// above body) to `display` (the display step); body and below are 0.
+    struct Tracking:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var heading: Double
+        public var display: Double
+        public var label: Double
+
+        public init(
+            heading: Double = 0,
+            display: Double = 0,
+            label: Double = 0
+        ) {
+            self.heading = heading
+            self.display = display
+            self.label = label
+        }
+    }
+
+    struct Label:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var size: LabelSize
+        public var textCase: TextCase
+
+        public init(
+            size: LabelSize = .xs,
+            textCase: TextCase = .uppercase
+        ) {
+            self.size = size
+            self.textCase = textCase
+        }
+    }
+
+    /// The type steps a label may take.
+    enum LabelSize:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case xs
+        case s
+        case m
+    }
+
+    enum TextCase:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case uppercase
+        case none
+    }
+
+    enum FontStyle:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case normal
+        case italic
     }
 
     /// Family names; the fallback stack is added (a generic name such as
@@ -282,7 +459,9 @@ public extension Theme.Language {
 
     // MARK: space and shape
 
-    /// Steps are `unit × density × [1, 2, 4, 6, 8, 12, 16]` px.
+    /// Steps are `unit × density × [1, 2, 4, 6, 8, 12, 16]` px, times
+    /// `fluid.min` at the narrow viewport and `fluid.max` at the wide one
+    /// (1 and 1: fixed).
     struct Spacing:
         Sendable,
         Hashable,
@@ -290,13 +469,16 @@ public extension Theme.Language {
     {
         public var unit: Double
         public var density: Double
+        public var fluid: Span
 
         public init(
             unit: Double = 4,
-            density: Double = 1
+            density: Double = 1,
+            fluid: Span = .init(min: 1, max: 1)
         ) {
             self.unit = unit
             self.density = density
+            self.fluid = fluid
         }
     }
 
@@ -348,16 +530,32 @@ public extension Theme.Language {
         public var step: Pair
         /// Shadow strength, 0 (flat) – 2.
         public var shadow: Double
+        /// Light-mode shadows in the neutral's hue, or the text's (navy
+        /// shadows under white cards on a warm page).
+        public var shadowTint: ShadowTint
 
         public init(
             page: Pair = .init(light: 0.985, dark: 0.18),
             step: Pair = .init(light: 0.02, dark: 0.036),
-            shadow: Double = 1
+            shadow: Double = 1,
+            shadowTint: ShadowTint = .neutral
         ) {
             self.page = page
             self.step = step
             self.shadow = shadow
+            self.shadowTint = shadowTint
         }
+    }
+
+    enum ShadowTint:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case neutral
+        case text
     }
 
     // MARK: feedback
@@ -371,21 +569,29 @@ public extension Theme.Language {
         public var pressed: Double
         public var disabled: Double
         public var focus: Focus
+        /// The ring around a selected control (a slider's thumb, an input
+        /// being typed in): the brand at `opacity`, `width` px wide.
+        public var selection: Selection
 
         public init(
             hover: Double = 0.08,
             pressed: Double = 0.14,
             disabled: Double = 0.42,
-            focus: Focus = .init()
+            focus: Focus = .init(),
+            selection: Selection = .init()
         ) {
             self.hover = hover
             self.pressed = pressed
             self.disabled = disabled
             self.focus = focus
+            self.selection = selection
         }
     }
 
-    /// The focus ring in px.
+    /// The focus ring in px. `.ring` is one colour, solved to read on every
+    /// surface; `.twoTone` keeps the focus colour as chosen (a bright
+    /// yellow) and closes it with a band of the text colour, which carries
+    /// the contrast.
     struct Focus:
         Sendable,
         Hashable,
@@ -393,13 +599,44 @@ public extension Theme.Language {
     {
         public var width: Double
         public var offset: Double
+        public var style: FocusStyle
 
         public init(
             width: Double = 2,
-            offset: Double = 2
+            offset: Double = 2,
+            style: FocusStyle = .ring
         ) {
             self.width = width
             self.offset = offset
+            self.style = style
+        }
+    }
+
+    enum FocusStyle:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case ring
+        case twoTone
+    }
+
+    struct Selection:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var width: Double
+        public var opacity: Double
+
+        public init(
+            width: Double = 4,
+            opacity: Double = 0.14
+        ) {
+            self.width = width
+            self.opacity = opacity
         }
     }
 
@@ -411,13 +648,35 @@ public extension Theme.Language {
         public var glass: Glass
         /// Dimming behind dialogs, 0–1.
         public var scrim: Double
+        /// The text colour's gradient over photographs that carry text.
+        public var photo: Photo
 
         public init(
             glass: Glass = .init(),
-            scrim: Double = 0.5
+            scrim: Double = 0.5,
+            photo: Photo = .init()
         ) {
             self.glass = glass
             self.scrim = scrim
+            self.photo = photo
+        }
+    }
+
+    /// Opacity at the top edge and at 42% height; clear from 62% down.
+    struct Photo:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var top: Double
+        public var middle: Double
+
+        public init(
+            top: Double = 0.6,
+            middle: Double = 0.18
+        ) {
+            self.top = top
+            self.middle = middle
         }
     }
 

@@ -38,6 +38,15 @@ public extension Theme {
             case brand
             /// Text and icons on `brand`.
             case brand_contrast
+            /// A light fill in the brand's hue (dark: a deep one): guarantees,
+            /// check marks, selected rows. Text reads on it.
+            case brand_soft
+            /// The primary button's fill (accent, brand or ink).
+            case action
+            /// Text and icons on `action`.
+            case action_contrast
+            /// `action` on hover.
+            case action_hover
             /// Primary actions and accent text: readable on every surface.
             case accent
             /// Text and icons on `accent`.
@@ -158,6 +167,63 @@ public extension Theme {
             case hover
             case pressed
             case disabled
+        }
+
+        /// Font weights by role.
+        public enum Weight:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CodingKeyRepresentable,
+            CaseIterable
+        {
+            case body
+            case strong
+            case heading
+            case label
+        }
+
+        /// Composite effects, written as the target writes them: the
+        /// selection ring and the focus halo (`box-shadow`), the overlay
+        /// over photographs (a gradient).
+        public enum Effect:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CodingKeyRepresentable,
+            CaseIterable
+        {
+            case selection
+            /// `none` for a one-colour ring.
+            case focus_halo
+            case photo
+        }
+
+        /// The label style: a type step, its case, weight and tracking.
+        public struct Label:
+            Sendable,
+            Hashable,
+            Codable
+        {
+            public var size: Size
+            public var uppercase: Bool
+            public var weight: Int
+            /// em.
+            public var tracking: Double
+
+            public init(
+                size: Size = .xs,
+                uppercase: Bool = false,
+                weight: Int = 600,
+                tracking: Double = 0
+            ) {
+                self.size = size
+                self.uppercase = uppercase
+                self.weight = weight
+                self.tracking = tracking
+            }
         }
 
         /// Named stacking levels (`z-index`).
@@ -290,17 +356,28 @@ public extension Theme {
         /// Line height per type step; steps without one use `lineHeight`.
         public var lineHeights: [Size: Double]
         public var viewport: Viewport
+        public var weights: [Weight: Int]
+        /// Letter-spacing per type step in em; steps without one are 0.
+        public var tracking: [Size: Double]
+        public var label: Label
+        /// `normal` or `italic`.
+        public var headingStyle: String
+        /// The reading width of running text, in `ch`.
+        public var measure: Double
         /// In rem; `pill` is any large value.
         public var radii: [Radius: Double]
         /// How a box's radius follows its container's: 1 = concentric
         /// (outer radius minus the padding between), 0 = the same radius.
         public var radiusNesting: Double
-        /// In rem.
-        public var spaces: [Space: Double]
+        /// In rem, fixed or fluid.
+        public var spaces: [Space: Fluid]
         /// Shadow values as the target writes them (CSS `box-shadow`).
         public var shadows: [Shadow: String]
         /// Overrides on top of `shadows` for the dark scheme.
         public var darkShadows: [Shadow: String]
+        public var effects: [Effect: String]
+        /// Overrides on top of `effects` for the dark scheme.
+        public var darkEffects: [Effect: String]
         /// In milliseconds.
         public var durations: [Duration: Int]
         /// The standard easing (CSS `transition-timing-function`).
@@ -322,11 +399,18 @@ public extension Theme {
             lineHeight: Double = 1.5,
             lineHeights: [Size: Double] = [:],
             viewport: Viewport = .init(),
+            weights: [Weight: Int] = [:],
+            tracking: [Size: Double] = [:],
+            label: Label = .init(),
+            headingStyle: String = "normal",
+            measure: Double = 66,
             radii: [Radius: Double] = [:],
             radiusNesting: Double = 1,
-            spaces: [Space: Double] = [:],
+            spaces: [Space: Fluid] = [:],
             shadows: [Shadow: String] = [:],
             darkShadows: [Shadow: String] = [:],
+            effects: [Effect: String] = [:],
+            darkEffects: [Effect: String] = [:],
             durations: [Duration: Int] = [:],
             easing: String = "cubic-bezier(.2, 0, 0, 1)",
             states: [State: Double] = [:],
@@ -342,11 +426,18 @@ public extension Theme {
             self.lineHeight = lineHeight
             self.lineHeights = lineHeights
             self.viewport = viewport
+            self.weights = weights
+            self.tracking = tracking
+            self.label = label
+            self.headingStyle = headingStyle
+            self.measure = measure
             self.radii = radii
             self.radiusNesting = radiusNesting
             self.spaces = spaces
             self.shadows = shadows
             self.darkShadows = darkShadows
+            self.effects = effects
+            self.darkEffects = darkEffects
             self.durations = durations
             self.easing = easing
             self.states = states
@@ -358,8 +449,9 @@ public extension Theme {
 
         /// `overlay`'s tokens where it sets them, these elsewhere: a site
         /// theme is `standard.merging(site)`, so it sets only what differs.
-        /// Single values (line height, viewport, easing, focus ring, glass,
-        /// scrim, nesting) are always the overlay's.
+        /// Single values (line height, viewport, label, heading style,
+        /// measure, easing, focus ring, glass, scrim, nesting) are always
+        /// the overlay's.
         public func merging(
             _ overlay: Tokens
         ) -> Tokens {
@@ -371,11 +463,18 @@ public extension Theme {
                 lineHeight: overlay.lineHeight,
                 lineHeights: lineHeights.merging(overlay.lineHeights) { $1 },
                 viewport: overlay.viewport,
+                weights: weights.merging(overlay.weights) { $1 },
+                tracking: tracking.merging(overlay.tracking) { $1 },
+                label: overlay.label,
+                headingStyle: overlay.headingStyle,
+                measure: overlay.measure,
                 radii: radii.merging(overlay.radii) { $1 },
                 radiusNesting: overlay.radiusNesting,
                 spaces: spaces.merging(overlay.spaces) { $1 },
                 shadows: shadows.merging(overlay.shadows) { $1 },
                 darkShadows: darkShadows.merging(overlay.darkShadows) { $1 },
+                effects: effects.merging(overlay.effects) { $1 },
+                darkEffects: darkEffects.merging(overlay.darkEffects) { $1 },
                 durations: durations.merging(overlay.durations) { $1 },
                 easing: overlay.easing,
                 states: states.merging(overlay.states) { $1 },
@@ -412,6 +511,19 @@ public extension Theme {
             }
         }
 
+        /// The effect in `scheme`: the dark override, else the light value.
+        public func effect(
+            _ effect: Effect,
+            scheme: Scheme = .light
+        ) -> String? {
+            switch scheme {
+            case .light:
+                return effects[effect]
+            case .dark:
+                return darkEffects[effect] ?? effects[effect]
+            }
+        }
+
         /// Neutral greys, a blue accent, system fonts: every token set.
         public static var standard: Self {
             .init(
@@ -427,6 +539,10 @@ public extension Theme {
                     .border_subtle: .init(hex: 0xE6E9EE),
                     .brand: .init(hex: 0x1F2328),
                     .brand_contrast: .init(hex: 0xFFFFFF),
+                    .brand_soft: .init(hex: 0xEEF1F4),
+                    .action: .init(hex: 0x0969DA),
+                    .action_contrast: .init(hex: 0xFFFFFF),
+                    .action_hover: .init(hex: 0x0858B8),
                     .accent: .init(hex: 0x0969DA),
                     .accent_contrast: .init(hex: 0xFFFFFF),
                     .accent_mark: .init(hex: 0x0969DA),
@@ -449,6 +565,10 @@ public extension Theme {
                     .border_subtle: .init(hex: 0x21262D),
                     .brand: .init(hex: 0xE6EDF3),
                     .brand_contrast: .init(hex: 0x0D1117),
+                    .brand_soft: .init(hex: 0x1B2230),
+                    .action: .init(hex: 0x4493F8),
+                    .action_contrast: .init(hex: 0x0D1117),
+                    .action_hover: .init(hex: 0x6CA9FA),
                     .accent: .init(hex: 0x4493F8),
                     .accent_contrast: .init(hex: 0x0D1117),
                     .accent_mark: .init(hex: 0x4493F8),
@@ -484,6 +604,16 @@ public extension Theme {
                     .display: 1.15,
                 ],
                 viewport: .init(),
+                weights: [
+                    .body: 400,
+                    .strong: 600,
+                    .heading: 700,
+                    .label: 600,
+                ],
+                tracking: [:],
+                label: .init(),
+                headingStyle: "normal",
+                measure: 66,
                 radii: [
                     .s: 0.25,
                     .m: 0.5,
@@ -509,6 +639,14 @@ public extension Theme {
                     .low: "0 1px 2px rgba(0, 0, 0, .4)",
                     .medium: "0 4px 14px rgba(0, 0, 0, .45)",
                     .high: "0 18px 48px rgba(0, 0, 0, .55)",
+                ],
+                effects: [
+                    .selection: "0 0 0 4px rgba(9, 105, 218, .16)",
+                    .focus_halo: "none",
+                    .photo: "linear-gradient(180deg, rgba(15, 23, 42, .6) 0, rgba(15, 23, 42, .18) 42%, rgba(15, 23, 42, 0) 62%)",
+                ],
+                darkEffects: [
+                    .selection: "0 0 0 4px rgba(68, 147, 248, .24)",
                 ],
                 durations: [
                     .fast: 120,

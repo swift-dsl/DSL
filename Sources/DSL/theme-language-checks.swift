@@ -52,6 +52,10 @@ public extension Theme.Language {
         let tokens = tokens()
         var checks: [Check] = []
 
+        // a two-tone ring reads by its text-coloured band, not by the ring's own colour
+        let focusPairs: [(String, Theme.Tokens.Color, Theme.Tokens.Color, Double)] = states.focus.style == .twoTone
+            ? [("focus band on surface", .text, .surface, contrast.ui), ("focus band on raised", .text, .surface_raised, contrast.ui)]
+            : [("focus on surface", .focus, .surface, contrast.ui), ("focus on raised", .focus, .surface_raised, contrast.ui)]
         let pairs: [(String, Theme.Tokens.Color, Theme.Tokens.Color, Double)] = [
             ("text on surface", .text, .surface, contrast.text),
             ("text on soft", .text, .surface_soft, contrast.text),
@@ -63,9 +67,11 @@ public extension Theme.Language {
             ("text on accent", .accent_contrast, .accent, contrast.text),
             ("text on brand", .brand_contrast, .brand, contrast.text),
             ("brand on surface", .brand, .surface, contrast.text),
+            ("text on brand soft", .text, .brand_soft, contrast.text),
+            ("text on action", .action_contrast, .action, contrast.text),
+            ("text on action hover", .action_contrast, .action_hover, contrast.text),
             ("accent mark on surface", .accent_mark, .surface, contrast.ui),
-            ("focus on surface", .focus, .surface, contrast.ui),
-            ("focus on raised", .focus, .surface_raised, contrast.ui),
+        ] + focusPairs + [
             ("success on surface", .success, .surface, contrast.text),
             ("warning on surface", .warning, .surface, contrast.text),
             ("danger on surface", .danger, .surface, contrast.text),
@@ -109,9 +115,20 @@ public extension Theme.Language {
             }
         }
 
+        if states.focus.style == .twoTone {
+            checks.append(
+                .init(
+                    topic: .palette,
+                    name: "two-tone focus band at least 1px (offset)",
+                    value: states.focus.offset,
+                    target: 1
+                )
+            )
+        }
+
         var previous: Theme.Tokens.Fluid?
-        for (size, step) in Self.steps {
-            let fluid = fluid(step)
+        for (size, _) in Self.steps {
+            let fluid = tokens.sizes[size] ?? 0
             checks.append(
                 .init(
                     topic: .typography,
