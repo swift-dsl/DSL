@@ -226,6 +226,66 @@ public extension Theme {
             }
         }
 
+        /// A context a container sets for everything inside it (CSS:
+        /// `data-tone`): the colour roles are redefined for its subtree, so
+        /// a component inside contrasts with its container without knowing
+        /// which one it is. `base` is the page's own roles (to return to
+        /// them inside another tone), `soft` and `raised` sit on those
+        /// surfaces, `inverse` swaps ground and ink (a dark band on a light
+        /// page, a light one on a dark page), `brand` sits on the brand.
+        public enum Tone:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CodingKeyRepresentable,
+            CaseIterable
+        {
+            case base
+            case soft
+            case raised
+            case inverse
+            case brand
+        }
+
+        /// A tone's roles: every colour role, and the effects drawn in
+        /// them (the selection ring and the focus halo), complete in both
+        /// schemes (`darkColors` is a full set, not overrides).
+        public struct ToneRoles:
+            Sendable,
+            Hashable,
+            Codable
+        {
+            public var colors: [Color: ThemeColor]
+            public var darkColors: [Color: ThemeColor]
+            public var effects: [Effect: String]
+            public var darkEffects: [Effect: String]
+
+            public init(
+                colors: [Color: ThemeColor] = [:],
+                darkColors: [Color: ThemeColor] = [:],
+                effects: [Effect: String] = [:],
+                darkEffects: [Effect: String] = [:]
+            ) {
+                self.colors = colors
+                self.darkColors = darkColors
+                self.effects = effects
+                self.darkEffects = darkEffects
+            }
+
+            public func colors(
+                _ scheme: Scheme
+            ) -> [Color: ThemeColor] {
+                scheme == .light ? colors : darkColors
+            }
+
+            public func effects(
+                _ scheme: Scheme
+            ) -> [Effect: String] {
+                scheme == .light ? effects : darkEffects
+            }
+        }
+
         /// Named stacking levels (`z-index`).
         public enum Layer:
             String,
@@ -391,6 +451,8 @@ public extension Theme {
         public var glass: Glass
         /// The opacity of the dimming behind modal layers, 0–1.
         public var scrim: Double
+        /// The roles inside each tone.
+        public var tones: [Tone: ToneRoles]
 
         public init(
             colors: [Color: ThemeColor] = [:],
@@ -418,7 +480,8 @@ public extension Theme {
             focusRing: FocusRing = .init(),
             layers: [Layer: Int] = [:],
             glass: Glass = .init(),
-            scrim: Double = 0.5
+            scrim: Double = 0.5,
+            tones: [Tone: ToneRoles] = [:]
         ) {
             self.colors = colors
             self.darkColors = darkColors
@@ -446,13 +509,14 @@ public extension Theme {
             self.layers = layers
             self.glass = glass
             self.scrim = scrim
+            self.tones = tones
         }
 
         /// `overlay`'s tokens where it sets them, these elsewhere: a site
         /// theme is `standard.merging(site)`, so it sets only what differs.
         /// Single values (line height, viewport, label, heading style,
         /// measure, easing, focus ring, glass, scrim, nesting) are always
-        /// the overlay's.
+        /// the overlay's; a tone the overlay sets replaces the whole tone.
         public func merging(
             _ overlay: Tokens
         ) -> Tokens {
@@ -482,7 +546,8 @@ public extension Theme {
                 focusRing: overlay.focusRing,
                 layers: layers.merging(overlay.layers) { $1 },
                 glass: overlay.glass,
-                scrim: overlay.scrim
+                scrim: overlay.scrim,
+                tones: tones.merging(overlay.tones) { $1 }
             )
         }
 
@@ -525,9 +590,10 @@ public extension Theme {
             }
         }
 
-        /// Neutral greys, a blue accent, system fonts: every token set.
+        /// Neutral greys, a blue accent, system fonts: every token set. Its
+        /// tones are `base` and `inverse` (the other scheme's roles).
         public static var standard: Self {
-            .init(
+            var standard = Self(
                 colors: [
                     .surface: .init(hex: 0xFFFFFF),
                     .surface_raised: .init(hex: 0xFFFFFF),
@@ -672,6 +738,23 @@ public extension Theme {
                 glass: .init(),
                 scrim: 0.5
             )
+            let effects = standard.effects.filter { $0.key != .photo }
+            let darkEffects = effects.merging(standard.darkEffects.filter { $0.key != .photo }) { $1 }
+            standard.tones = [
+                .base: .init(
+                    colors: standard.colors,
+                    darkColors: standard.colors.merging(standard.darkColors) { $1 },
+                    effects: effects,
+                    darkEffects: darkEffects
+                ),
+                .inverse: .init(
+                    colors: standard.colors.merging(standard.darkColors) { $1 },
+                    darkColors: standard.colors,
+                    effects: darkEffects,
+                    darkEffects: effects
+                ),
+            ]
+            return standard
         }
     }
 }

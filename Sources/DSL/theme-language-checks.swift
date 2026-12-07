@@ -45,7 +45,7 @@ public extension Theme.Language {
     }
 
     /// Every check on the computed tokens: contrast of each text and
-    /// mark pair in both schemes, text on glass over the lightest and
+    /// mark pair in both schemes, on the page and inside every tone, text on glass over the lightest and
     /// darkest backdrop, a type scale that grows with the viewport and
     /// ascends, durations in order.
     func checks() -> [Check] {
@@ -95,6 +95,27 @@ public extension Theme.Language {
                         target: target
                     )
                 )
+            }
+
+            // every pair again inside each tone: a band or a panel reads as the page does
+            for tone in Theme.Tokens.Tone.allCases where tone != .base {
+                guard let roles = tokens.tones[tone]?.colors(scheme) else {
+                    continue
+                }
+                for (name, foreground, background, target) in pairs {
+                    guard let a = roles[foreground], let b = roles[background] else {
+                        continue
+                    }
+                    checks.append(
+                        .init(
+                            topic: .palette,
+                            name: "\(tone.rawValue) tone: \(name)",
+                            scheme: scheme,
+                            value: a.contrast(with: b),
+                            target: target
+                        )
+                    )
+                }
             }
 
             if let raised = tokens.color(.surface_raised, scheme: scheme),

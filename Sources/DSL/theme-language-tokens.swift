@@ -118,8 +118,152 @@ public extension Theme.Language {
                 opacity: transparency.glass.opacity,
                 blur: transparency.glass.blur
             ),
-            scrim: transparency.scrim
+            scrim: transparency.scrim,
+            tones: tones(light: light, dark: dark)
         )
+    }
+
+    /// Every tone in both schemes. `base` is the scheme's own roles; the
+    /// others are derived from a ground and an ink by `tone(ground:ink:)`:
+    /// `soft` and `raised` on those surfaces with the text, `inverse` on
+    /// the text with the surface as ink (navy on a cream page becomes
+    /// cream on navy), `brand` on the brand with whichever of white and
+    /// the light text reads on it.
+    func tones(
+        light: [Theme.Tokens.Color: ThemeColor],
+        dark: [Theme.Tokens.Color: ThemeColor]
+    ) -> [Theme.Tokens.Tone: Theme.Tokens.ToneRoles] {
+        let white = ThemeColor(hex: 0xFFFFFF)
+        let black = ThemeColor(hex: 0x000000)
+
+        func roles(_ scheme: Theme.Scheme, _ tone: Theme.Tokens.Tone) -> [Theme.Tokens.Color: ThemeColor] {
+            let own = scheme == .light ? light : dark
+            switch tone {
+            case .base:
+                return own
+            case .soft:
+                return self.tone(ground: own[.surface_soft] ?? white, ink: own[.text] ?? black)
+            case .raised:
+                return self.tone(ground: own[.surface_raised] ?? white, ink: own[.text] ?? black)
+            case .inverse:
+                return self.tone(ground: own[.text] ?? black, ink: own[.surface] ?? white)
+            case .brand:
+                return self.tone(ground: palette.brand, ink: Self.readable(on: palette.brand, choices: [white, light[.text] ?? black]))
+            }
+        }
+
+        func drawn(_ colors: [Theme.Tokens.Color: ThemeColor], _ scheme: Theme.Scheme, _ tone: Theme.Tokens.Tone) -> [Theme.Tokens.Effect: String] {
+            // a tone draws its rings as its own ground asks: the dark scheme's opacity on a dark ground
+            let ground = tone == .base ? scheme : (Self.isDark(colors[.surface] ?? white) ? .dark : .light)
+            return effects(colors, scheme: ground).filter { $0.key != .photo }
+        }
+
+        return Dictionary(
+            uniqueKeysWithValues: Theme.Tokens.Tone.allCases.map { tone in
+                let lightRoles = roles(.light, tone)
+                let darkRoles = roles(.dark, tone)
+                return (
+                    tone,
+                    .init(
+                        colors: lightRoles,
+                        darkColors: darkRoles,
+                        effects: drawn(lightRoles, .light, tone),
+                        darkEffects: drawn(darkRoles, .dark, tone)
+                    )
+                )
+            }
+        )
+    }
+
+    /// Every colour role on `ground`, with `ink` as the text: the surfaces
+    /// step from the ground as the page's do (away from it into the light
+    /// on a dark ground), and every readable role is solved against the
+    /// tone's own surfaces, as the page's roles are against the page.
+    func tone(
+        ground: ThemeColor,
+        ink: ThemeColor
+    ) -> [Theme.Tokens.Color: ThemeColor] {
+        let g = ground.oklch
+        let dark = Self.isDark(ground)
+        let d: Double = dark ? 1 : -1
+        let step = layering.step[dark ? .dark : .light]
+        let target = contrast.text
+        let ui = contrast.ui
+        let white = ThemeColor(hex: 0xFFFFFF)
+
+        func at(_ by: Double, cap: Double = 1) -> ThemeColor {
+            ThemeColor(OKLCH(lightness: min(cap, max(0, g.lightness + by)), chroma: g.chroma, hue: g.hue))
+        }
+
+        func status(_ hue: Double) -> OKLCH {
+            OKLCH(lightness: 0.64, chroma: palette.status.chroma, hue: hue)
+        }
+
+        let surface = ground
+        let soft = at(dark ? -0.65 * step : -step)
+        // a white ground has no lighter raised: it stays the ground, its border sets it apart
+        let raised = dark ? at(step) : at(step, cap: max(0.998, g.lightness))
+        let overlay = at(dark ? 2 * step : 1.25 * step)
+        let grounds = [surface, soft, raised, overlay]
+        let text = Self.solve(ink, against: grounds, target: target, direction: d)
+        let t = text.oklch
+        // muted starts a third of the way from the ground to the text: the quietest grey that still reads
+        let muted = Self.solve(
+            OKLCH(lightness: g.lightness + 0.35 * (t.lightness - g.lightness), chroma: t.chroma * 0.5, hue: t.hue),
+            against: grounds,
+            target: target,
+            direction: d
+        )
+        let brand = Self.solve(palette.brand, against: [surface, raised], target: target, direction: d)
+        let deep = dark ? surface : text
+        let b = palette.brand.oklch
+        let accent = Self.solve(palette.accent, against: dark ? grounds : grounds + [white], target: target, direction: d)
+        let a = accent.oklch
+
+        var colors: [Theme.Tokens.Color: ThemeColor] = [
+            .surface: surface,
+            .surface_soft: soft,
+            .surface_raised: raised,
+            .surface_overlay: overlay,
+            .surface_strong: at(dark ? 4 * step : -3 * step),
+            .border: at(dark ? 5 * step : -5 * step),
+            .border_subtle: at(dark ? 2.75 * step : -2.5 * step),
+            .text: text,
+            .text_muted: muted,
+            .brand: brand,
+            .brand_contrast: Self.readable(on: brand, choices: [white, deep]),
+            .brand_soft: ThemeColor(
+                OKLCH(
+                    lightness: min(1, max(0, dark ? g.lightness + 1.5 * step : g.lightness - step)),
+                    chroma: b.chroma * palette.tint * (dark ? 1.5 : 1),
+                    hue: b.hue
+                )
+            ),
+            .accent: accent,
+            .accent_contrast: Self.readable(on: accent, choices: [white, deep]),
+            .accent_mark: Self.solve(palette.accent, against: [surface], target: ui, direction: d),
+            .link: accent,
+            .focus: states.focus.style == .twoTone ? palette.focus : Self.solve(palette.focus, against: grounds, target: ui, direction: d),
+            .success: Self.solve(status(palette.status.success), against: grounds, target: target, direction: d),
+            .warning: Self.solve(status(palette.status.warning), against: grounds, target: target, direction: d),
+            .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: d),
+            .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: d),
+        ]
+        switch palette.action {
+        case .accent:
+            colors[.action] = accent
+            colors[.action_contrast] = colors[.accent_contrast]
+            colors[.action_hover] = ThemeColor(OKLCH(lightness: min(1, max(0, a.lightness + d * 0.06)), chroma: a.chroma, hue: a.hue))
+        case .brand:
+            colors[.action] = brand
+            colors[.action_contrast] = colors[.brand_contrast]
+            colors[.action_hover] = text
+        case .ink:
+            colors[.action] = text
+            colors[.action_contrast] = Self.readable(on: text, choices: [white, surface])
+            colors[.action_hover] = brand
+        }
+        return colors
     }
 
     /// The colour roles in `scheme`.
@@ -384,6 +528,14 @@ extension Theme.Language {
         }
 
         return color
+    }
+
+    /// A ground under OKLCH lightness 0.6 is dark: what sits on it steps
+    /// into the light.
+    static func isDark(
+        _ color: ThemeColor
+    ) -> Bool {
+        color.oklch.lightness < 0.6
     }
 
     /// The choice with the highest contrast on `fill` (the first on a tie).

@@ -33,6 +33,7 @@ enum DSLFlowSuite {
         Test("theme-tokens") { try themeTokens() }
         Test("theme-language") { try themeLanguage() }
         Test("theme-language-expression") { try themeLanguageExpression() }
+        Test("theme-tones") { try themeTones() }
         Test("structured-content-markdown") { try structuredContentMarkdown() }
     }
 
@@ -390,5 +391,47 @@ enum DSLFlowSuite {
 
         let decoded = try JSONDecoder().decode(Theme.Language.self, from: JSONEncoder().encode(language))
         try Expect.equal(decoded, language, "codable round trip")
+    }
+
+    /// Tones: the inverse band swaps ground and ink, every tone is a
+    /// complete role set in both schemes, and every pair reads inside it.
+    static func themeTones() throws {
+        let language = Theme.Language(
+            name: "Ink",
+            palette: .init(
+                neutral: .init(hue: 91, chroma: 0.004),
+                brand: .init(hex: 0x0F4C81),
+                accent: .init(hex: 0x0081F8),
+                focus: .init(hex: 0xFFD24A),
+                ink: .init(hex: 0x0B1B2E),
+                text: .ink,
+                action: .ink
+            ),
+            states: .init(focus: .init(width: 3, offset: 3, style: .twoTone))
+        )
+        let tokens = language.tokens()
+        let inverse = try Expect.notNil(tokens.tones[.inverse], "inverse tone")
+
+        try Expect.equal(Set(tokens.tones.keys), Set(Theme.Tokens.Tone.allCases), "every tone")
+        for (tone, roles) in tokens.tones {
+            try Expect.equal(Set(roles.colors.keys), Set(Theme.Tokens.Color.allCases), "\(tone) light complete")
+            try Expect.equal(Set(roles.darkColors.keys), Set(Theme.Tokens.Color.allCases), "\(tone) dark complete")
+            try Expect.isNil(roles.effects[.photo], "\(tone): the photo overlay stays the page's")
+        }
+        try Expect.equal(tokens.tones[.base]?.colors, tokens.colors, "base is the page")
+        try Expect.equal(inverse.colors[.surface], tokens.colors[.text], "inverse ground: the ink")
+        try Expect.equal(inverse.colors[.text], tokens.colors[.surface], "inverse ink: the page")
+        try Expect.equal(inverse.darkColors[.surface], tokens.darkColors[.text], "dark inverse ground: the light text")
+        try Expect.equal(inverse.colors[.action], inverse.colors[.text], "the ink button turns light on the band")
+        try Expect.equal(inverse.effects[.focus_halo], "0 0 0 3px \(tokens.colors[.surface]!.hex)", "the focus band in the band's ink")
+        try Expect.equal(tokens.tones[.brand]?.colors[.surface], language.palette.brand, "brand ground")
+
+        let failing = language.checks().filter { !$0.passed }.map { "\($0.name) \($0.scheme?.rawValue ?? "")" }
+        try Expect.equal(failing, [], "every check passes in every tone")
+        try Expect.true(language.checks().contains { $0.name == "inverse tone: text on surface" }, "tone checks are listed")
+
+        let standard = Theme.Tokens.standard
+        try Expect.equal(standard.tones[.inverse]?.colors[.surface], standard.darkColors[.surface], "standard inverse: the dark scheme")
+        try Expect.equal(standard.merging(.init()).tones, standard.tones, "merging keeps tones")
     }
 }
