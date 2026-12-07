@@ -417,6 +417,7 @@ enum DSLFlowSuite {
             try Expect.equal(Set(roles.colors.keys), Set(Theme.Tokens.Color.allCases), "\(tone) light complete")
             try Expect.equal(Set(roles.darkColors.keys), Set(Theme.Tokens.Color.allCases), "\(tone) dark complete")
             try Expect.isNil(roles.effects[.photo], "\(tone): the photo overlay stays the page's")
+            try Expect.isNil(roles.effects[.photo_ink], "\(tone): so does the text on it")
         }
         try Expect.equal(tokens.tones[.base]?.colors, tokens.colors, "base is the page")
         try Expect.equal(inverse.colors[.surface], tokens.colors[.text], "inverse ground: the ink")
@@ -425,6 +426,8 @@ enum DSLFlowSuite {
         try Expect.equal(inverse.colors[.action], inverse.colors[.text], "the ink button turns light on the band")
         try Expect.equal(inverse.effects[.focus_halo], "0 0 0 3px \(tokens.colors[.surface]!.hex)", "the focus band in the band's ink")
         try Expect.equal(tokens.tones[.brand]?.colors[.surface], language.palette.brand, "brand ground")
+        try Expect.equal(tokens.effects[.photo_ink], "#ffffff", "white on the ink overlay")
+        try Expect.isNil(tokens.darkEffects[.photo_ink], "the photo's text is the same in dark")
 
         let failing = language.checks().filter { !$0.passed }.map { "\($0.name) \($0.scheme?.rawValue ?? "")" }
         try Expect.equal(failing, [], "every check passes in every tone")

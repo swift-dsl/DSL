@@ -155,7 +155,7 @@ public extension Theme.Language {
         func drawn(_ colors: [Theme.Tokens.Color: ThemeColor], _ scheme: Theme.Scheme, _ tone: Theme.Tokens.Tone) -> [Theme.Tokens.Effect: String] {
             // a tone draws its rings as its own ground asks: the dark scheme's opacity on a dark ground
             let ground = tone == .base ? scheme : (Self.isDark(colors[.surface] ?? white) ? .dark : .light)
-            return effects(colors, scheme: ground).filter { $0.key != .photo }
+            return effects(colors, scheme: ground).filter { !$0.key.isPhoto }
         }
 
         return Dictionary(
@@ -430,6 +430,7 @@ public extension Theme.Language {
         if scheme == .light {
             let ink = colors[.text]
             effects[.photo] = "linear-gradient(180deg, \(rgb(ink, transparency.photo.top)) 0, \(rgb(ink, transparency.photo.middle)) 42%, \(rgb(ink, 0)) 62%)"
+            effects[.photo_ink] = Self.readable(on: ink ?? ThemeColor(hex: 0x000000), choices: [ThemeColor(hex: 0xFFFFFF), colors[.surface] ?? ThemeColor(hex: 0xFFFFFF)]).hex
         }
         return effects
     }

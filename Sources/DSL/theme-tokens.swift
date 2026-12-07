@@ -199,6 +199,9 @@ public extension Theme {
             /// `none` for a one-colour ring.
             case focus_halo
             case photo
+            /// Text over `photo` (a colour): light in both schemes, as the
+            /// overlay is dark in both.
+            case photo_ink
         }
 
         /// The label style: a type step, its case, weight and tracking.
@@ -711,6 +714,7 @@ public extension Theme {
                     .selection: "0 0 0 4px rgba(9, 105, 218, .16)",
                     .focus_halo: "none",
                     .photo: "linear-gradient(180deg, rgba(15, 23, 42, .6) 0, rgba(15, 23, 42, .18) 42%, rgba(15, 23, 42, 0) 62%)",
+                    .photo_ink: "#ffffff",
                 ],
                 darkEffects: [
                     .selection: "0 0 0 4px rgba(68, 147, 248, .24)",
@@ -738,8 +742,8 @@ public extension Theme {
                 glass: .init(),
                 scrim: 0.5
             )
-            let effects = standard.effects.filter { $0.key != .photo }
-            let darkEffects = effects.merging(standard.darkEffects.filter { $0.key != .photo }) { $1 }
+            let effects = standard.effects.filter { !$0.key.isPhoto }
+            let darkEffects = effects.merging(standard.darkEffects.filter { !$0.key.isPhoto }) { $1 }
             standard.tones = [
                 .base: .init(
                     colors: standard.colors,
@@ -807,5 +811,12 @@ public extension ThemeColor {
             green: UInt8((hex >> 8) & 0xFF),
             blue: UInt8(hex & 0xFF)
         )
+    }
+}
+
+public extension Theme.Tokens.Effect {
+    /// The photo overlay and the text on it: the page's, never a tone's.
+    var isPhoto: Bool {
+        self == .photo || self == .photo_ink
     }
 }
