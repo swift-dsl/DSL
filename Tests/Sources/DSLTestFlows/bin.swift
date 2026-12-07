@@ -324,6 +324,11 @@ enum DSLFlowSuite {
         try Expect.equal(tokens.effects[.focus_halo], "none", "one-colour ring by default")
         try Expect.equal(tokens.tracking[.display], 0, "no tracking by default")
         try Expect.equal(tokens.radii[.pill], 999, "pill controls by default")
+        try Expect.equal(
+            Theme.Language(typography: .init(families: .init(body: "EB Garamond, Adobe Garamond Pro, Georgia, serif"))).tokens().fonts[.body],
+            "\"EB Garamond\", \"Adobe Garamond Pro\", Georgia, serif",
+            "a stack of its own, multi-word names quoted"
+        )
         try Expect.equal(Theme.Language(shape: .init(radius: 0, controls: .box)).tokens().radii[.pill], 0, "square controls follow the base radius")
     }
 

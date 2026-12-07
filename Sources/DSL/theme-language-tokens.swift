@@ -415,12 +415,12 @@ extension Theme.Language {
         case "serif", "sans-serif", "monospace", "ui-sans-serif", "ui-rounded":
             return family
         case _ where family.contains(","):
-            // a stack of its own (`EB Garamond, serif`): kept, the first name quoted
+            // a stack of its own (`EB Garamond, Georgia, serif`): kept, names with spaces quoted
             let names = family.split(separator: ",").map { part in
                 String(String(part.drop { $0 == " " }.reversed()).drop { $0 == " " }.reversed())
             }
-            return names.enumerated().map { index, name in
-                index == 0 && name.contains(" ") ? "\"\(name)\"" : name
+            return names.map { name in
+                name.contains(" ") && !name.hasPrefix("\"") ? "\"\(name)\"" : name
             }.joined(separator: ", ")
         default:
             return "\"\(family)\", " + (mono ? monospace : sans)
