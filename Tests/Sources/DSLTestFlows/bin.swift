@@ -436,5 +436,13 @@ enum DSLFlowSuite {
         let standard = Theme.Tokens.standard
         try Expect.equal(standard.tones[.inverse]?.colors[.surface], standard.darkColors[.surface], "standard inverse: the dark scheme")
         try Expect.equal(standard.merging(.init()).tones, standard.tones, "merging keeps tones")
+
+        // the page's frame: today's concept values by default, carried into the tokens
+        let layout = Theme.Language().tokens().layout
+        try Expect.equal(layout, .init(width: 1240, gutterMin: 12, gutterViewport: 2.4, gutterMax: 32), "layout defaults")
+        try Expect.equal(layout.gutter(at: 1000), 24, "gutter 2.4vw at 1000px")
+        try Expect.equal(layout.gutter(at: 300), 12, "gutter floor")
+        try Expect.equal(layout.content(at: 1240), 1240 - 2 * 29.76, "content at 1240px: the window minus both gutters")
+        try Expect.equal(layout.content(at: 2000), 1240, "content capped at the width")
     }
 }

@@ -370,6 +370,45 @@ public extension Theme {
             }
         }
 
+        /// The page's frame: the widest content and the side margin
+        /// (`viewport` vw between `gutterMin` and `gutterMax`), in px.
+        public struct Layout:
+            Sendable,
+            Hashable,
+            Codable
+        {
+            public var width: Double
+            public var gutterMin: Double
+            public var gutterViewport: Double
+            public var gutterMax: Double
+
+            public init(
+                width: Double = 1240,
+                gutterMin: Double = 12,
+                gutterViewport: Double = 2.4,
+                gutterMax: Double = 32
+            ) {
+                self.width = width
+                self.gutterMin = gutterMin
+                self.gutterViewport = gutterViewport
+                self.gutterMax = gutterMax
+            }
+
+            /// The margin at a window `width` px wide.
+            public func gutter(
+                at window: Double
+            ) -> Double {
+                min(gutterMax, max(gutterMin, window * gutterViewport / 100))
+            }
+
+            /// The content's width in a window `window` px wide.
+            public func content(
+                at window: Double
+            ) -> Double {
+                min(width, window - 2 * gutter(at: window))
+            }
+        }
+
         /// The focus outline, in px.
         public struct FocusRing:
             Sendable,
@@ -456,6 +495,7 @@ public extension Theme {
         public var scrim: Double
         /// The roles inside each tone.
         public var tones: [Tone: ToneRoles]
+        public var layout: Layout
 
         public init(
             colors: [Color: ThemeColor] = [:],
@@ -484,7 +524,8 @@ public extension Theme {
             layers: [Layer: Int] = [:],
             glass: Glass = .init(),
             scrim: Double = 0.5,
-            tones: [Tone: ToneRoles] = [:]
+            tones: [Tone: ToneRoles] = [:],
+            layout: Layout = .init()
         ) {
             self.colors = colors
             self.darkColors = darkColors
@@ -513,12 +554,13 @@ public extension Theme {
             self.glass = glass
             self.scrim = scrim
             self.tones = tones
+            self.layout = layout
         }
 
         /// `overlay`'s tokens where it sets them, these elsewhere: a site
         /// theme is `standard.merging(site)`, so it sets only what differs.
         /// Single values (line height, viewport, label, heading style,
-        /// measure, easing, focus ring, glass, scrim, nesting) are always
+        /// measure, easing, focus ring, glass, scrim, nesting, layout) are always
         /// the overlay's; a tone the overlay sets replaces the whole tone.
         public func merging(
             _ overlay: Tokens
@@ -550,7 +592,8 @@ public extension Theme {
                 layers: layers.merging(overlay.layers) { $1 },
                 glass: overlay.glass,
                 scrim: overlay.scrim,
-                tones: tones.merging(overlay.tones) { $1 }
+                tones: tones.merging(overlay.tones) { $1 },
+                layout: overlay.layout
             )
         }
 

@@ -21,6 +21,7 @@ public extension Theme {
         public var contrast: Contrast
         public var typography: Typography
         public var spacing: Spacing
+        public var layout: Layout
         public var shape: Shape
         public var layering: Layering
         public var states: States
@@ -33,6 +34,7 @@ public extension Theme {
             contrast: Contrast = .init(),
             typography: Typography = .init(),
             spacing: Spacing = .init(),
+            layout: Layout = .init(),
             shape: Shape = .init(),
             layering: Layering = .init(),
             states: States = .init(),
@@ -44,6 +46,7 @@ public extension Theme {
             self.contrast = contrast
             self.typography = typography
             self.spacing = spacing
+            self.layout = layout
             self.shape = shape
             self.layering = layering
             self.states = states
@@ -54,6 +57,57 @@ public extension Theme {
         /// Every default: a neutral grey-blue language on system fonts.
         public static var standard: Self {
             .init()
+        }
+    }
+}
+
+public extension Theme.Language {
+    /// How wide content gets, and the margin beside it: the page's frame,
+    /// shared by every section, header and footer so their edges line up.
+    struct Layout:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        /// The widest content, px.
+        public var width: Double
+        public var gutter: Gutter
+
+        public init(
+            width: Double = 1240,
+            gutter: Gutter = .init()
+        ) {
+            self.width = width
+            self.gutter = gutter
+        }
+    }
+
+    /// The side margin: `viewport` percent of the window's width, kept
+    /// between `min` and `max` px (`clamp(12px, 2.4vw, 32px)`).
+    struct Gutter:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var min: Double
+        public var viewport: Double
+        public var max: Double
+
+        public init(
+            min: Double = 12,
+            viewport: Double = 2.4,
+            max: Double = 32
+        ) {
+            self.min = min
+            self.viewport = viewport
+            self.max = max
+        }
+
+        /// The margin at a window `width` px wide.
+        public func at(
+            _ width: Double
+        ) -> Double {
+            Swift.min(max, Swift.max(min, width * viewport / 100))
         }
     }
 }

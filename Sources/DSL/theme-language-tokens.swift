@@ -119,7 +119,13 @@ public extension Theme.Language {
                 blur: transparency.glass.blur
             ),
             scrim: transparency.scrim,
-            tones: tones(light: light, dark: dark)
+            tones: tones(light: light, dark: dark),
+            layout: .init(
+                width: layout.width,
+                gutterMin: layout.gutter.min,
+                gutterViewport: layout.gutter.viewport,
+                gutterMax: layout.gutter.max
+            )
         )
     }
 
