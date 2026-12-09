@@ -202,6 +202,12 @@ public extension Theme {
             /// Text over `photo` (a colour): light in both schemes, as the
             /// overlay is dark in both.
             case photo_ink
+            /// A shadow's colour, at the `high` shadow's strength: the
+            /// light scheme's tint on a light ground, black on a dark one.
+            /// For shadows the shadow tokens don't shape (a drawer's
+            /// sideways shadow): never mix the text colour into a shadow,
+            /// as it turns light in dark mode and the shadow glows.
+            case shadow
         }
 
         /// The label style: a type step, its case, weight and tracking.
@@ -758,9 +764,11 @@ public extension Theme {
                     .focus_halo: "none",
                     .photo: "linear-gradient(180deg, rgba(15, 23, 42, .6) 0, rgba(15, 23, 42, .18) 42%, rgba(15, 23, 42, 0) 62%)",
                     .photo_ink: "#ffffff",
+                    .shadow: "rgba(15, 23, 42, .16)",
                 ],
                 darkEffects: [
                     .selection: "0 0 0 4px rgba(68, 147, 248, .24)",
+                    .shadow: "rgba(0, 0, 0, .55)",
                 ],
                 durations: [
                     .fast: 120,

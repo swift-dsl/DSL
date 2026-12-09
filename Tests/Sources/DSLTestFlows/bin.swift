@@ -428,6 +428,10 @@ enum DSLFlowSuite {
         try Expect.equal(tokens.tones[.brand]?.colors[.surface], language.palette.brand, "brand ground")
         try Expect.equal(tokens.effects[.photo_ink], "#ffffff", "white on the ink overlay")
         try Expect.isNil(tokens.darkEffects[.photo_ink], "the photo's text is the same in dark")
+        try Expect.equal(tokens.effects[.shadow], "oklch(0.2 0.008 91 / 0.16)", "light shadow: the neutral tint")
+        try Expect.equal(tokens.darkEffects[.shadow], "oklch(0 0 0 / 0.55)", "dark shadow: black, never the light text")
+        try Expect.equal(inverse.effects[.shadow], tokens.darkEffects[.shadow], "a dark band casts black shadows")
+        try Expect.notNil(Theme.Tokens.standard.tones[.inverse]?.effects[.shadow], "standard tones carry the shadow colour")
 
         let failing = language.checks().filter { !$0.passed }.map { "\($0.name) \($0.scheme?.rawValue ?? "")" }
         try Expect.equal(failing, [], "every check passes in every tone")

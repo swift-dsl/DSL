@@ -415,7 +415,7 @@ public extension Theme.Language {
 
     /// The selection ring (brand at the selection opacity), the focus
     /// halo (two-tone: a text-coloured band between the control and the
-    /// ring) and the photo overlay (the light scheme's text colour, in
+    /// ring), the shadow colour (as `high` draws it) and the photo overlay (the light scheme's text colour, in
     /// both schemes: photos stay dark under their captions).
     func effects(
         _ colors: [Theme.Tokens.Color: ThemeColor],
@@ -433,6 +433,22 @@ public extension Theme.Language {
                 ? "0 0 0 \(Self.number(states.focus.offset))px \(colors[.text]?.hex ?? "#000000")"
                 : "none",
         ]
+        // the high shadow's colour and strength: the light tint, black on a dark ground
+        let strength = max(0, layering.shadow)
+        switch scheme {
+        case .light:
+            let tint: String
+            switch layering.shadowTint {
+            case .neutral:
+                tint = "0.2 \(Self.number(palette.neutral.chroma * 2)) \(Self.number(palette.neutral.hue))"
+            case .text:
+                let text = (colors[.text] ?? ThemeColor(hex: 0x000000)).oklch
+                tint = "\(Self.number(text.lightness)) \(Self.number(text.chroma)) \(Self.number(text.hue))"
+            }
+            effects[.shadow] = "oklch(\(tint) / \(Self.number(min(1, 0.16 * strength))))"
+        case .dark:
+            effects[.shadow] = "oklch(0 0 0 / \(Self.number(min(1, 0.55 * strength))))"
+        }
         if scheme == .light {
             let ink = colors[.text]
             effects[.photo] = "linear-gradient(180deg, \(rgb(ink, transparency.photo.top)) 0, \(rgb(ink, transparency.photo.middle)) 42%, \(rgb(ink, 0)) 62%)"
