@@ -75,6 +75,7 @@ public extension Theme.Language {
             ("success on surface", .success, .surface, contrast.text),
             ("warning on surface", .warning, .surface, contrast.text),
             ("danger on surface", .danger, .surface, contrast.text),
+            ("text on danger", .danger_contrast, .danger, contrast.text),
             ("info on surface", .info, .surface, contrast.text),
         ]
 

@@ -60,6 +60,8 @@ public extension Theme {
             case success
             case warning
             case danger
+            /// Text and icons on `danger` (an armed destructive button).
+            case danger_contrast
             case info
         }
 
@@ -670,6 +672,7 @@ public extension Theme {
                     .success: .init(hex: 0x1A7F37),
                     .warning: .init(hex: 0x9A6700),
                     .danger: .init(hex: 0xCF222E),
+                    .danger_contrast: .init(hex: 0xFFFFFF),
                     .info: .init(hex: 0x0969DA),
                 ],
                 darkColors: [
@@ -696,6 +699,7 @@ public extension Theme {
                     .success: .init(hex: 0x3FB950),
                     .warning: .init(hex: 0xD29922),
                     .danger: .init(hex: 0xF85149),
+                    .danger_contrast: .init(hex: 0x0D1117),
                     .info: .init(hex: 0x4493F8),
                 ],
                 fonts: [

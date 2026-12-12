@@ -255,6 +255,9 @@ public extension Theme.Language {
             .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: d),
             .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: d),
         ]
+        if let danger = colors[.danger] {
+            colors[.danger_contrast] = Self.readable(on: danger, choices: [white, deep])
+        }
         switch palette.action {
         case .accent:
             colors[.action] = accent
@@ -344,6 +347,9 @@ public extension Theme.Language {
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: -1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: -1),
             ]
+            if let danger = colors[.danger] {
+                colors[.danger_contrast] = Self.readable(on: danger, choices: [white, text])
+            }
             switch palette.action {
             case .accent:
                 colors[.action] = accent
@@ -394,6 +400,9 @@ public extension Theme.Language {
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: 1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: 1),
             ]
+            if let danger = colors[.danger] {
+                colors[.danger_contrast] = Self.readable(on: danger, choices: [white, soft])
+            }
             switch palette.action {
             case .accent:
                 colors[.action] = accent
