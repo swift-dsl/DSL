@@ -176,6 +176,10 @@ public extension Theme.Language {
         /// starts from the accent. A `.twoTone` ring keeps it as is.
         public var focus: ThemeColor
         public var status: Status
+        /// Colours that carry meaning in figures (added and removed,
+        /// appetitive and aversive, one series per hue): not alerts, so
+        /// tuning `danger` never changes what a chart says.
+        public var data: DataColors
         /// The text colour to start from when `text` is `.ink`: a navy ink
         /// on a warm page, rather than the neutral's own near-black.
         public var ink: ThemeColor
@@ -194,6 +198,7 @@ public extension Theme.Language {
             accent: ThemeColor = .init(hex: 0x0969DA),
             focus: ThemeColor = .init(hex: 0x0969DA),
             status: Status = .init(),
+            data: DataColors = .init(),
             ink: ThemeColor = .init(hex: 0x1F2328),
             text: TextSource = .neutral,
             action: Action = .accent,
@@ -204,6 +209,7 @@ public extension Theme.Language {
             self.accent = accent
             self.focus = focus
             self.status = status
+            self.data = data
             self.ink = ink
             self.text = text
             self.action = action
@@ -256,6 +262,33 @@ public extension Theme.Language {
             chroma: Double = 0.01
         ) {
             self.hue = hue
+            self.chroma = chroma
+        }
+    }
+
+    /// Hues of the figures' colours, at one chroma; lightness is solved
+    /// per scheme and tone like the status colours. `positive` and
+    /// `negative` are a diverging pair (`data_neutral` sits between them);
+    /// `series` are the categorical hues, `data_1` onward.
+    struct DataColors:
+        Sendable,
+        Hashable,
+        Codable
+    {
+        public var positive: Double
+        public var negative: Double
+        public var series: [Double]
+        public var chroma: Double
+
+        public init(
+            positive: Double = 155,
+            negative: Double = 25,
+            series: [Double] = [250, 155, 70, 320, 200],
+            chroma: Double = 0.13
+        ) {
+            self.positive = positive
+            self.negative = negative
+            self.series = series
             self.chroma = chroma
         }
     }
@@ -816,5 +849,25 @@ public extension Theme.Language {
             self.x2 = x2
             self.y2 = y2
         }
+    }
+}
+
+public extension Theme.Language.Palette {
+    /// Languages written before `data` existed decode with its default.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = Self()
+        self.init(
+            neutral: try container.decodeIfPresent(Theme.Language.Neutral.self, forKey: .neutral) ?? defaults.neutral,
+            brand: try container.decodeIfPresent(ThemeColor.self, forKey: .brand) ?? defaults.brand,
+            accent: try container.decodeIfPresent(ThemeColor.self, forKey: .accent) ?? defaults.accent,
+            focus: try container.decodeIfPresent(ThemeColor.self, forKey: .focus) ?? defaults.focus,
+            status: try container.decodeIfPresent(Theme.Language.Status.self, forKey: .status) ?? defaults.status,
+            data: try container.decodeIfPresent(Theme.Language.DataColors.self, forKey: .data) ?? defaults.data,
+            ink: try container.decodeIfPresent(ThemeColor.self, forKey: .ink) ?? defaults.ink,
+            text: try container.decodeIfPresent(Theme.Language.TextSource.self, forKey: .text) ?? defaults.text,
+            action: try container.decodeIfPresent(Theme.Language.Action.self, forKey: .action) ?? defaults.action,
+            tint: try container.decodeIfPresent(Double.self, forKey: .tint) ?? defaults.tint
+        )
     }
 }

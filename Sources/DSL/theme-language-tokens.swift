@@ -255,6 +255,7 @@ public extension Theme.Language {
             .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: d),
             .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: d),
         ]
+        colors.merge(Self.dataColors(palette, against: grounds, target: target, direction: d)) { current, _ in current }
         if let danger = colors[.danger] {
             colors[.danger_contrast] = Self.readable(on: danger, choices: [white, deep])
         }
@@ -347,6 +348,7 @@ public extension Theme.Language {
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: -1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: -1),
             ]
+            colors.merge(Self.dataColors(palette, against: grounds, target: target, direction: -1)) { current, _ in current }
             if let danger = colors[.danger] {
                 colors[.danger_contrast] = Self.readable(on: danger, choices: [white, text])
             }
@@ -400,6 +402,7 @@ public extension Theme.Language {
                 .danger: Self.solve(status(palette.status.danger), against: grounds, target: target, direction: 1),
                 .info: Self.solve(status(palette.status.info), against: grounds, target: target, direction: 1),
             ]
+            colors.merge(Self.dataColors(palette, against: grounds, target: target, direction: 1)) { current, _ in current }
             if let danger = colors[.danger] {
                 colors[.danger_contrast] = Self.readable(on: danger, choices: [white, soft])
             }
@@ -518,6 +521,30 @@ extension Theme.Language {
     /// keeping hue and the starting chroma, until the colour reaches
     /// `target` against every colour in `against`. The start itself is
     /// tried first, so a colour that already reads is kept exactly.
+    /// The figures' colours (`palette.data`) solved to read on `grounds`.
+    static func dataColors(
+        _ palette: Palette,
+        against grounds: [ThemeColor],
+        target: Double,
+        direction: Double
+    ) -> [Theme.Tokens.Color: ThemeColor] {
+        let data = palette.data
+        func hue(_ hue: Double) -> ThemeColor {
+            solve(OKLCH(lightness: 0.62, chroma: data.chroma, hue: hue), against: grounds, target: target, direction: direction)
+        }
+        var colors: [Theme.Tokens.Color: ThemeColor] = [
+            .data_positive: hue(data.positive),
+            .data_negative: hue(data.negative),
+            // between the pair: no hue of its own
+            .data_neutral: solve(OKLCH(lightness: 0.62, chroma: 0.01, hue: (data.positive + data.negative) / 2), against: grounds, target: target, direction: direction),
+        ]
+        let series: [Theme.Tokens.Color] = [.data_1, .data_2, .data_3, .data_4, .data_5]
+        for (role, value) in zip(series, data.series) {
+            colors[role] = hue(value)
+        }
+        return colors
+    }
+
     static func solve(
         _ start: ThemeColor,
         against: [ThemeColor],

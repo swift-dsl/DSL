@@ -63,6 +63,18 @@ public extension Theme {
             /// Text and icons on `danger` (an armed destructive button).
             case danger_contrast
             case info
+
+            /// Figures: the diverging pair and its midpoint
+            /// (`palette.data`), for added/removed, appetitive/aversive.
+            case data_positive
+            case data_negative
+            case data_neutral
+            /// Figures: the categorical series, one hue each.
+            case data_1
+            case data_2
+            case data_3
+            case data_4
+            case data_5
         }
 
         public enum Font:
