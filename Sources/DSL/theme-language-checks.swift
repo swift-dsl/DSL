@@ -173,6 +173,57 @@ public extension Theme.Language {
             previous = fluid
         }
 
+        // the roles step down, loudest first, at both ends; the quietest still reads
+        for ladder in Self.roleLadders {
+            for (louder, quieter) in zip(ladder, ladder.dropFirst()) {
+                let a = typography.roles[louder], b = typography.roles[quieter]
+                checks.append(
+                    .init(
+                        topic: .typography,
+                        name: "\(louder.rawValue) at least \(quieter.rawValue) (px, narrow and wide)",
+                        value: Swift.min(a.min - b.min, a.max - b.max),
+                        target: 0
+                    )
+                )
+            }
+        }
+        for role in Theme.Tokens.Role.allCases {
+            let spec = typography.roles[role]
+            checks.append(
+                .init(
+                    topic: .typography,
+                    name: "\(role.rawValue) grows with the viewport (max − min, px)",
+                    value: spec.max - spec.min,
+                    target: 0
+                )
+            )
+        }
+        checks.append(
+            .init(
+                topic: .typography,
+                name: "caption at least 12px",
+                value: typography.roles.caption.min,
+                target: 12
+            )
+        )
+        checks.append(
+            .init(
+                topic: .typography,
+                name: "lead at least body (px, wide)",
+                value: typography.roles.lead.max - typography.base.max,
+                target: 0
+            )
+        )
+        let sections = tokens.sections
+        checks.append(
+            .init(
+                topic: .typography,
+                name: "section gap at least the header gap (rem, wide)",
+                value: Self.rounded(sections.gap.maximum - sections.header.maximum),
+                target: 0
+            )
+        )
+
         checks.append(
             .init(
                 topic: .motion,

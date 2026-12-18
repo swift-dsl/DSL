@@ -22,6 +22,8 @@ public extension Theme {
         public var typography: Typography
         public var spacing: Spacing
         public var layout: Layout
+        /// How sections divide: gaps, seams and band tones.
+        public var sections: Sections
         public var shape: Shape
         public var layering: Layering
         public var states: States
@@ -35,6 +37,7 @@ public extension Theme {
             typography: Typography = .init(),
             spacing: Spacing = .init(),
             layout: Layout = .init(),
+            sections: Sections = .init(),
             shape: Shape = .init(),
             layering: Layering = .init(),
             states: States = .init(),
@@ -47,6 +50,7 @@ public extension Theme {
             self.typography = typography
             self.spacing = spacing
             self.layout = layout
+            self.sections = sections
             self.shape = shape
             self.layering = layering
             self.states = states
@@ -369,6 +373,8 @@ public extension Theme.Language {
         public var headingStyle: FontStyle
         /// The reading width of running text, in characters.
         public var measure: Double
+        /// The text roles, loudest first: what a page names instead of a size.
+        public var roles: Roles
 
         public init(
             families: Families = .init(),
@@ -381,7 +387,8 @@ public extension Theme.Language {
             label: Label = .init(),
             display: Span = .init(min: 0, max: 0),
             headingStyle: FontStyle = .normal,
-            measure: Double = 66
+            measure: Double = 66,
+            roles: Roles = .init()
         ) {
             self.families = families
             self.base = base
@@ -394,6 +401,7 @@ public extension Theme.Language {
             self.display = display
             self.headingStyle = headingStyle
             self.measure = measure
+            self.roles = roles
         }
 
         /// Whether `display` is set (else the ratio decides).

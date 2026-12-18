@@ -309,6 +309,124 @@ public extension Theme {
             }
         }
 
+        /// Text roles, loudest first: a page names one (`chapter`,
+        /// `caption`) instead of a size, and picks the heading level for
+        /// the outline alone (CSS: `data-type`).
+        public enum Role:
+            String,
+            Sendable,
+            Hashable,
+            Codable,
+            CodingKeyRepresentable,
+            CaseIterable
+        {
+            case statement
+            case hero
+            case headline
+            case chapter
+            case title
+            case item
+            case lead
+            case small
+            case minor
+            case caption
+
+            /// Set in the heading family and style.
+            public var isHeading: Bool {
+                switch self {
+                case .lead, .small, .caption: return false
+                default: return true
+                }
+            }
+        }
+
+        /// A text role's type: size (rem, fluid), line height, tracking
+        /// (em), weight and family.
+        public struct TypeRole:
+            Sendable,
+            Hashable,
+            Codable
+        {
+            public var size: Fluid
+            public var lineHeight: Double
+            public var tracking: Double
+            public var weight: Int
+            public var font: Font
+
+            public init(
+                size: Fluid,
+                lineHeight: Double,
+                tracking: Double = 0,
+                weight: Int,
+                font: Font
+            ) {
+                self.size = size
+                self.lineHeight = lineHeight
+                self.tracking = tracking
+                self.weight = weight
+                self.font = font
+            }
+        }
+
+        /// How sections divide: the gap between them and under a header
+        /// (rem, fluid), the seam (`space`, `rule` or `tone`), and the
+        /// tones a quiet and a loud band take.
+        public struct Sections:
+            Sendable,
+            Hashable,
+            Codable
+        {
+            /// A section's kind of band: the page itself, side matter, a
+            /// statement.
+            public enum Band:
+                String,
+                Sendable,
+                Hashable,
+                Codable,
+                CaseIterable
+            {
+                case plain
+                case quiet
+                case loud
+            }
+
+            public var gap: Fluid
+            public var header: Fluid
+            public var divider: String
+            public var quiet: Tone
+            public var loud: Tone
+
+            public init(
+                gap: Fluid = 4,
+                header: Fluid = 2,
+                divider: String = "space",
+                quiet: Tone = .soft,
+                loud: Tone = .inverse
+            ) {
+                self.gap = gap
+                self.header = header
+                self.divider = divider
+                self.quiet = quiet
+                self.loud = loud
+            }
+
+            /// The tone a band of `band` takes.
+            public func tone(
+                _ band: Band
+            ) -> Tone {
+                switch band {
+                case .plain: return .base
+                case .quiet: return quiet
+                case .loud: return loud
+                }
+            }
+
+            /// Whether a hairline marks the seam.
+            public var ruled: Bool {
+                divider == "rule"
+            }
+        }
+
         /// Named stacking levels (`z-index`).
         public enum Layer:
             String,
@@ -516,6 +634,9 @@ public extension Theme {
         /// The roles inside each tone.
         public var tones: [Tone: ToneRoles]
         public var layout: Layout
+        /// The text roles.
+        public var roles: [Role: TypeRole]
+        public var sections: Sections
 
         public init(
             colors: [Color: ThemeColor] = [:],
@@ -545,7 +666,9 @@ public extension Theme {
             glass: Glass = .init(),
             scrim: Double = 0.5,
             tones: [Tone: ToneRoles] = [:],
-            layout: Layout = .init()
+            layout: Layout = .init(),
+            roles: [Role: TypeRole] = [:],
+            sections: Sections = .init()
         ) {
             self.colors = colors
             self.darkColors = darkColors
@@ -575,13 +698,16 @@ public extension Theme {
             self.scrim = scrim
             self.tones = tones
             self.layout = layout
+            self.roles = roles
+            self.sections = sections
         }
 
         /// `overlay`'s tokens where it sets them, these elsewhere: a site
         /// theme is `standard.merging(site)`, so it sets only what differs.
         /// Single values (line height, viewport, label, heading style,
-        /// measure, easing, focus ring, glass, scrim, nesting, layout) are always
-        /// the overlay's; a tone the overlay sets replaces the whole tone.
+        /// measure, easing, focus ring, glass, scrim, nesting, layout,
+        /// sections) are always the overlay's; a tone or a role the overlay
+        /// sets replaces the whole tone or role.
         public func merging(
             _ overlay: Tokens
         ) -> Tokens {
@@ -613,7 +739,9 @@ public extension Theme {
                 glass: overlay.glass,
                 scrim: overlay.scrim,
                 tones: tones.merging(overlay.tones) { $1 },
-                layout: overlay.layout
+                layout: overlay.layout,
+                roles: roles.merging(overlay.roles) { $1 },
+                sections: overlay.sections
             )
         }
 
@@ -811,6 +939,10 @@ public extension Theme {
             )
             let effects = standard.effects.filter { !$0.key.isPhoto }
             let darkEffects = effects.merging(standard.darkEffects.filter { !$0.key.isPhoto }) { $1 }
+            // the roles and sections the standard language computes
+            let language = Theme.Language.standard
+            standard.roles = Dictionary(uniqueKeysWithValues: Role.allCases.map { ($0, language.role($0)) })
+            standard.sections = language.sectionTokens(spaces: standard.spaces)
             standard.tones = [
                 .base: .init(
                     colors: standard.colors,

@@ -34,6 +34,7 @@ enum DSLFlowSuite {
         Test("theme-language") { try themeLanguage() }
         Test("theme-language-expression") { try themeLanguageExpression() }
         Test("theme-tones") { try themeTones() }
+        Test("theme-roles") { try themeRoles() }
         Test("structured-content-markdown") { try structuredContentMarkdown() }
     }
 
@@ -448,5 +449,37 @@ enum DSLFlowSuite {
         try Expect.equal(layout.gutter(at: 300), 12, "gutter floor")
         try Expect.equal(layout.content(at: 1240), 1240 - 2 * 29.76, "content at 1240px: the window minus both gutters")
         try Expect.equal(layout.content(at: 2000), 1240, "content capped at the width")
+    }
+
+    static func themeRoles() throws {
+        let language = Theme.Language(
+            typography: .init(roles: .init(chapter: .init(min: 32, max: 48, weight: 700))),
+            sections: .init(gap: .init(min: 96, max: 160), divider: .tone, quiet: .soft, loud: .inverse)
+        )
+        let tokens = language.tokens()
+        let chapter = try Expect.notNil(tokens.roles[.chapter], "chapter role")
+        try Expect.equal(chapter.size, .init(minimum: 2, maximum: 3), "chapter 32–48px in rem")
+        try Expect.equal(chapter.weight, 700, "chapter weight")
+        try Expect.equal(chapter.font, .heading, "chapter in the heading family")
+        try Expect.equal(tokens.roles[.caption]?.font, .body, "caption in the body family")
+        try Expect.equal(tokens.roles[.caption]?.lineHeight, language.typography.lineHeight.body, "caption at body line height")
+        try Expect.true((tokens.roles[.statement]?.lineHeight ?? 9) <= chapter.lineHeight && chapter.lineHeight < (tokens.roles[.lead]?.lineHeight ?? 0), "louder roles set tighter")
+        try Expect.true(abs(Theme.Language.logarithm(2.718281828459045) - 1) < 1e-12, "series logarithm")
+        try Expect.true(abs(language.step(px: 17 * 1.2 * 1.2) - 2) < 1e-9, "a size on the scale stands at its step")
+
+        // a 0 gap takes the spacing scale; a set one is the language's own
+        try Expect.equal(Theme.Language().tokens().sections.gap, Theme.Language().tokens().spaces[.section], "default gap is the section space")
+        try Expect.equal(tokens.sections.gap, .init(minimum: 6, maximum: 10), "gap 96–160px in rem")
+        try Expect.equal(tokens.sections.tone(.loud), .inverse, "a loud band takes the loud tone")
+        try Expect.equal(tokens.sections.tone(.plain), .base, "a plain band stays base")
+
+        let failing = Theme.Language().checks().filter { !$0.passed }.map(\.name)
+        try Expect.true(failing.isEmpty, "default roles pass: \(failing)")
+        let upside = Theme.Language(typography: .init(roles: .init(title: .init(min: 50, max: 60, weight: 600))))
+        try Expect.true(upside.checks().contains { !$0.passed && $0.name.hasPrefix("chapter at least title") }, "a title louder than a chapter fails")
+
+        let decoded = try JSONDecoder().decode(Theme.Tokens.self, from: JSONEncoder().encode(tokens))
+        try Expect.equal(decoded.roles, tokens.roles, "role tokens round-trip")
+        try Expect.equal(Theme.Tokens.standard.merging(tokens).sections, tokens.sections, "merging takes the overlay's sections")
     }
 }

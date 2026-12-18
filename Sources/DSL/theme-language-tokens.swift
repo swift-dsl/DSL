@@ -25,6 +25,13 @@ public extension Theme.Language {
             Self.number(min(1, value * strength))
         }
 
+        let spaces = Dictionary(
+            uniqueKeysWithValues: Self.spaceSteps.map { space, multiple in
+                let px = spacing.unit * spacing.density * multiple
+                return (space, Theme.Tokens.Fluid(minimum: Self.rem(px * spacing.fluid.min), maximum: Self.rem(px * spacing.fluid.max)))
+            }
+        )
+
         return Theme.Tokens(
             colors: light,
             darkColors: dark,
@@ -76,12 +83,7 @@ public extension Theme.Language {
                 .pill: shape.controls == .pill ? 999 : Self.rem(shape.radius),
             ],
             radiusNesting: shape.nesting == .concentric ? 1 : 0,
-            spaces: Dictionary(
-                uniqueKeysWithValues: Self.spaceSteps.map { space, multiple in
-                    let px = spacing.unit * spacing.density * multiple
-                    return (space, .init(minimum: Self.rem(px * spacing.fluid.min), maximum: Self.rem(px * spacing.fluid.max)))
-                }
-            ),
+            spaces: spaces,
             shadows: [
                 .low: "0 1px 2px oklch(\(shade) / \(alpha(0.08)))",
                 .medium: "0 4px 12px oklch(\(shade) / \(alpha(0.1)))",
@@ -125,7 +127,9 @@ public extension Theme.Language {
                 gutterMin: layout.gutter.min,
                 gutterViewport: layout.gutter.viewport,
                 gutterMax: layout.gutter.max
-            )
+            ),
+            roles: Dictionary(uniqueKeysWithValues: Theme.Tokens.Role.allCases.map { ($0, role($0)) }),
+            sections: sectionTokens(spaces: spaces)
         )
     }
 
