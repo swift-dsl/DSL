@@ -72,7 +72,8 @@ public extension Theme.Language {
                 size: Theme.Tokens.Size(rawValue: typography.label.size.rawValue) ?? .xs,
                 uppercase: typography.label.textCase == .uppercase,
                 weight: typography.weights.label,
-                tracking: typography.tracking.label
+                tracking: typography.tracking.label,
+                font: Theme.Tokens.Font(rawValue: typography.label.family.rawValue) ?? .body
             ),
             headingStyle: typography.headingStyle.rawValue,
             measure: typography.measure,
@@ -165,7 +166,7 @@ public extension Theme.Language {
         func drawn(_ colors: [Theme.Tokens.Color: ThemeColor], _ scheme: Theme.Scheme, _ tone: Theme.Tokens.Tone) -> [Theme.Tokens.Effect: String] {
             // a tone draws its rings as its own ground asks: the dark scheme's opacity on a dark ground
             let ground = tone == .base ? scheme : (Self.isDark(colors[.surface] ?? white) ? .dark : .light)
-            return effects(colors, scheme: ground).filter { !$0.key.isPhoto }
+            return effects(colors, scheme: ground).filter { !$0.key.isPageOnly }
         }
 
         return Dictionary(
@@ -431,8 +432,10 @@ public extension Theme.Language {
 
     /// The selection ring (brand at the selection opacity), the focus
     /// halo (two-tone: a text-coloured band between the control and the
-    /// ring), the shadow colour (as `high` draws it) and the photo overlay (the light scheme's text colour, in
-    /// both schemes: photos stay dark under their captions).
+    /// ring), the shadow colour (as `high` draws it), the figures' fill,
+    /// and what brings its own ground and is the same in both schemes: the
+    /// photo overlay (the light scheme's text colour: photos stay dark
+    /// under their captions) and the glow.
     func effects(
         _ colors: [Theme.Tokens.Color: ThemeColor],
         scheme: Theme.Scheme
@@ -448,6 +451,7 @@ public extension Theme.Language {
             .focus_halo: states.focus.style == .twoTone
                 ? "0 0 0 \(Self.number(states.focus.offset))px \(colors[.text]?.hex ?? "#000000")"
                 : "none",
+            .figure: figure(colors),
         ]
         // the high shadow's colour and strength: the light tint, black on a dark ground
         let strength = max(0, layering.shadow)
@@ -469,6 +473,10 @@ public extension Theme.Language {
             let ink = colors[.text]
             effects[.photo] = "linear-gradient(180deg, \(rgb(ink, transparency.photo.top)) 0, \(rgb(ink, transparency.photo.middle)) 42%, \(rgb(ink, 0)) 62%)"
             effects[.photo_ink] = Self.readable(on: ink ?? ThemeColor(hex: 0x000000), choices: [ThemeColor(hex: 0xFFFFFF), colors[.surface] ?? ThemeColor(hex: 0xFFFFFF)]).hex
+            effects[.glow] = glowImage
+            effects[.glow_panel] = glowPanel
+            effects[.glow_ink] = glowInk(colors).hex
+            effects[.grain] = grainImage
         }
         return effects
     }

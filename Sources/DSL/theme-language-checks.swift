@@ -79,6 +79,16 @@ public extension Theme.Language {
             ("info on surface", .info, .surface, contrast.text),
         ]
 
+        // the panel is one ground in both schemes; its warm corner may sit under the heading
+        let glow = palette.glow
+        let glowInk = self.glowInk(tokens.colors)
+        for (name, ground) in [
+            ("text on glow panel", glow.deep),
+            ("text on glow panel's warm corner", glow.ember.over(glow.deep, opacity: Self.glowCorner * min(1, max(0, glow.strength)))),
+        ] {
+            checks.append(.init(topic: .palette, name: name, value: glowInk.contrast(with: ground), target: contrast.text))
+        }
+
         for scheme in Theme.Scheme.allCases {
             for (name, foreground, background, target) in pairs {
                 guard let a = tokens.color(foreground, scheme: scheme),
@@ -96,6 +106,11 @@ public extension Theme.Language {
                         target: target
                     )
                 )
+            }
+
+            if glow.strength > 0, let surface = tokens.color(.surface, scheme: scheme) {
+                let colors = scheme == .light ? tokens.colors : tokens.darkColors
+                checks.append(.init(topic: .palette, name: "figure's warm end on surface", scheme: scheme, value: figureEnd(colors).contrast(with: surface), target: contrast.ui))
             }
 
             // every pair again inside each tone: a band or a panel reads as the page does

@@ -222,9 +222,21 @@ public extension Theme {
             /// sideways shadow): never mix the text colour into a shadow,
             /// as it turns light in dark mode and the shadow glows.
             case shadow
+            /// Bands of light over the page's ground (a background image;
+            /// `none` without a glow), never under running text.
+            case glow
+            /// The light on its own dark ground, a whole panel's background.
+            case glow_panel
+            /// Text on `glow_panel` (a colour).
+            case glow_ink
+            /// A tile of film grain to blend over either (`none` without).
+            case grain
+            /// What large figures are filled with (`background-clip: text`).
+            case figure
         }
 
-        /// The label style: a type step, its case, weight and tracking.
+        /// The label style: a type step, its family, case, weight and
+        /// tracking.
         public struct Label:
             Sendable,
             Hashable,
@@ -235,17 +247,20 @@ public extension Theme {
             public var weight: Int
             /// em.
             public var tracking: Double
+            public var font: Font
 
             public init(
                 size: Size = .xs,
                 uppercase: Bool = false,
                 weight: Int = 600,
-                tracking: Double = 0
+                tracking: Double = 0,
+                font: Font = .body
             ) {
                 self.size = size
                 self.uppercase = uppercase
                 self.weight = weight
                 self.tracking = tracking
+                self.font = font
             }
         }
 
@@ -909,6 +924,11 @@ public extension Theme {
                     .photo: "linear-gradient(180deg, rgba(15, 23, 42, .6) 0, rgba(15, 23, 42, .18) 42%, rgba(15, 23, 42, 0) 62%)",
                     .photo_ink: "#ffffff",
                     .shadow: "rgba(15, 23, 42, .16)",
+                    .glow: "none",
+                    .glow_panel: "linear-gradient(#1f2328, #1f2328)",
+                    .glow_ink: "#ffffff",
+                    .grain: "none",
+                    .figure: "linear-gradient(currentColor, currentColor)",
                 ],
                 darkEffects: [
                     .selection: "0 0 0 4px rgba(68, 147, 248, .24)",
@@ -937,8 +957,8 @@ public extension Theme {
                 glass: .init(),
                 scrim: 0.5
             )
-            let effects = standard.effects.filter { !$0.key.isPhoto }
-            let darkEffects = effects.merging(standard.darkEffects.filter { !$0.key.isPhoto }) { $1 }
+            let effects = standard.effects.filter { !$0.key.isPageOnly }
+            let darkEffects = effects.merging(standard.darkEffects.filter { !$0.key.isPageOnly }) { $1 }
             // the roles and sections the standard language computes
             let language = Theme.Language.standard
             standard.roles = Dictionary(uniqueKeysWithValues: Role.allCases.map { ($0, language.role($0)) })
@@ -1014,8 +1034,12 @@ public extension ThemeColor {
 }
 
 public extension Theme.Tokens.Effect {
-    /// The photo overlay and the text on it: the page's, never a tone's.
-    var isPhoto: Bool {
-        self == .photo || self == .photo_ink
+    /// The photo overlay, the light and the text on them bring their own
+    /// ground: the page's, the same in both schemes, never a tone's.
+    var isPageOnly: Bool {
+        switch self {
+        case .photo, .photo_ink, .glow, .glow_panel, .glow_ink, .grain: return true
+        case .selection, .focus_halo, .shadow, .figure: return false
+        }
     }
 }

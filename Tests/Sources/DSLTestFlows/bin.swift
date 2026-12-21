@@ -33,6 +33,7 @@ enum DSLFlowSuite {
         Test("theme-tokens") { try themeTokens() }
         Test("theme-language") { try themeLanguage() }
         Test("theme-language-expression") { try themeLanguageExpression() }
+        Test("theme-glow") { try themeGlow() }
         Test("theme-tones") { try themeTones() }
         Test("theme-roles") { try themeRoles() }
         Test("structured-content-markdown") { try structuredContentMarkdown() }
@@ -392,6 +393,48 @@ enum DSLFlowSuite {
 
         let decoded = try JSONDecoder().decode(Theme.Language.self, from: JSONEncoder().encode(language))
         try Expect.equal(decoded, language, "codable round trip")
+    }
+
+    /// Bands of light with grain, gradient figures and typewritten labels:
+    /// off by default, the page's own when on, and still readable.
+    static func themeGlow() throws {
+        let plain = Theme.Language().tokens()
+        try Expect.equal(plain.effects[.glow], "none", "no light by default")
+        try Expect.equal(plain.effects[.grain], "none", "no grain by default")
+        try Expect.equal(plain.effects[.figure], "linear-gradient(\(plain.colors[.brand]!.hex), \(plain.colors[.brand]!.hex))", "flat figures by default")
+        try Expect.equal(plain.label.font, .body, "labels in the body family by default")
+
+        let language = Theme.Language(
+            palette: .init(
+                neutral: .init(hue: 95, chroma: 0.005),
+                brand: .init(hex: 0x34493C),
+                glow: .init(strength: 0.9, grain: 0.5, deep: .init(hex: 0x101913), shade: .init(hex: 0x34493C), light: .init(hex: 0xDDD08A), ember: .init(hex: 0xBB925B))
+            ),
+            typography: .init(label: .init(family: .mono))
+        )
+        let tokens = language.tokens()
+        let glow = tokens.effects[.glow] ?? ""
+        try Expect.true(glow.hasPrefix("url(\"data:image/svg+xml,%3Csvg") && glow.contains("stroke='%23ddd08a'"), "the light as an escaped SVG")
+        try Expect.false(glow.contains("<") || glow.contains("#"), "nothing a URL may not hold")
+        try Expect.true(tokens.effects[.glow_panel]?.contains("fill='%23101913'") == true, "the panel on its deep ground")
+        try Expect.equal(tokens.effects[.glow_ink], tokens.colors[.surface]!.hex, "the page's cream on the panel")
+        try Expect.isNil(tokens.darkEffects[.glow], "one light in both schemes")
+        try Expect.isNil(tokens.tones[.inverse]?.effects[.glow_panel], "the light is the page's, never a tone's")
+        try Expect.true(tokens.tones[.inverse]?.effects[.figure] != tokens.effects[.figure], "figures are solved per tone")
+        try Expect.equal(tokens.label.font, .mono, "typewritten labels")
+        try Expect.equal(language.checks().filter { !$0.passed }.map(\.name), [], "every check passes")
+        var pale = language
+        pale.palette.glow.deep = .init(hex: 0xF0E0C0)
+        try Expect.true(pale.checks().contains { !$0.passed && $0.name == "text on glow panel" }, "a pale panel is caught")
+
+        let encoder = JSONEncoder()
+        try Expect.equal(try JSONDecoder().decode(Theme.Language.self, from: encoder.encode(language)), language, "codable round trip")
+        // a language stored before the two fields existed
+        let old = String(decoding: try encoder.encode(Theme.Language.Label()), as: UTF8.self)
+            .replacingOccurrences(of: ",\"family\":\"body\"", with: "")
+            .replacingOccurrences(of: "\"family\":\"body\",", with: "")
+        try Expect.false(old.contains("family"), "the key is gone")
+        try Expect.equal(try JSONDecoder().decode(Theme.Language.Label.self, from: Data(old.utf8)), .init(), "an older label decodes")
     }
 
     /// Tones: the inverse band swaps ground and ink, every tone is a

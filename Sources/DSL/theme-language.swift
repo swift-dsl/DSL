@@ -195,6 +195,9 @@ public extension Theme.Language {
         /// `brand_soft`'s chroma as a share of the brand's: the tinted fill
         /// behind guarantees, check marks, selected rows.
         public var tint: Double
+        /// Bands of light under heroes and closing panels, their grain, and
+        /// the gradient large figures take.
+        public var glow: Glow
 
         public init(
             neutral: Neutral = .init(),
@@ -206,7 +209,8 @@ public extension Theme.Language {
             ink: ThemeColor = .init(hex: 0x1F2328),
             text: TextSource = .neutral,
             action: Action = .accent,
-            tint: Double = 0.12
+            tint: Double = 0.12,
+            glow: Glow = .init()
         ) {
             self.neutral = neutral
             self.brand = brand
@@ -218,6 +222,7 @@ public extension Theme.Language {
             self.text = text
             self.action = action
             self.tint = tint
+            self.glow = glow
         }
     }
 
@@ -463,14 +468,31 @@ public extension Theme.Language {
     {
         public var size: LabelSize
         public var textCase: TextCase
+        /// Which of the language's families labels are set in.
+        public var family: LabelFamily
 
         public init(
             size: LabelSize = .xs,
-            textCase: TextCase = .uppercase
+            textCase: TextCase = .uppercase,
+            family: LabelFamily = .body
         ) {
             self.size = size
             self.textCase = textCase
+            self.family = family
         }
+    }
+
+    enum LabelFamily:
+        String,
+        Sendable,
+        Hashable,
+        Codable,
+        CaseIterable
+    {
+        case body
+        case heading
+        /// Typewritten labels over a sans page.
+        case mono
     }
 
     /// The type steps a label may take.
@@ -861,7 +883,8 @@ public extension Theme.Language {
 }
 
 public extension Theme.Language.Palette {
-    /// Languages written before `data` existed decode with its default.
+    /// Languages written before `data` or `glow` existed decode with their
+    /// defaults.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = Self()
@@ -875,7 +898,20 @@ public extension Theme.Language.Palette {
             ink: try container.decodeIfPresent(ThemeColor.self, forKey: .ink) ?? defaults.ink,
             text: try container.decodeIfPresent(Theme.Language.TextSource.self, forKey: .text) ?? defaults.text,
             action: try container.decodeIfPresent(Theme.Language.Action.self, forKey: .action) ?? defaults.action,
-            tint: try container.decodeIfPresent(Double.self, forKey: .tint) ?? defaults.tint
+            tint: try container.decodeIfPresent(Double.self, forKey: .tint) ?? defaults.tint,
+            glow: try container.decodeIfPresent(Theme.Language.Glow.self, forKey: .glow) ?? defaults.glow
+        )
+    }
+}
+
+public extension Theme.Language.Label {
+    /// Languages written before `family` existed decode with the body's.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            size: try container.decode(Theme.Language.LabelSize.self, forKey: .size),
+            textCase: try container.decode(Theme.Language.TextCase.self, forKey: .textCase),
+            family: try container.decodeIfPresent(Theme.Language.LabelFamily.self, forKey: .family) ?? .body
         )
     }
 }
