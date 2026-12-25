@@ -16,7 +16,7 @@
       "location" : "https://github.com/swift-lco/Primitives.git",
       "state" : {
         "branch" : "master",
-        "revision" : "05431e58c105831a155d4a3759309ff1e1e30a88"
+        "revision" : "c31ebf5e78e2bd254c9d678cc08b6edbfce9b8c7"
       }
     },
     {
@@ -25,7 +25,7 @@
       "location" : "https://github.com/swift-tooling/Testing.git",
       "state" : {
         "branch" : "master",
-        "revision" : "46974bc10780857c246586f5eca4a73dd5c21f4d"
+        "revision" : "b5ac60feecb7d1d19210f69393915fa58202a809"
       }
     }
   ],

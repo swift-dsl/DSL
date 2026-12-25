@@ -4,25 +4,13 @@ import Provenance
 import Testing
 
 private enum DSLTestFailure: Error {
-    case failed
     case lowering
 }
 
 @main
 struct DSLTestMain {
-    static func main() async throws {
-        let reporter = PlainTextTestReporter()
-        let result = await TestRunner.run(
-            DSLFlowSuite.suite,
-            sink: reporter
-        )
-        let output = await reporter.rendered()
-        if !output.isEmpty {
-            print(output)
-        }
-        if result.isFailure {
-            throw DSLTestFailure.failed
-        }
+    static func main() async {
+        await TestCLI.run(DSLFlowSuite.suite)
     }
 }
 
