@@ -26,17 +26,51 @@ public struct Authorship:
     /// Whose work the text is about, when it renders someone else's. Not a
     /// maker: it says nothing about who wrote this.
     public let renders: Rendering?
+    /// What is still open, in the site's words ("The references have not
+    /// been looked up yet.").
+    public let note: String?
 
     public init(
         idea: Stage<IdeaHelp>? = nil,
         text: Stage<TextHelp>? = nil,
         checks: [Check]? = nil,
-        renders: Rendering? = nil
+        renders: Rendering? = nil,
+        note: String? = nil
     ) {
         self.idea = idea
         self.text = text
         self.checks = checks
         self.renders = renders
+        self.note = note
+    }
+
+    /// A person's own: their idea and their words. Whether a model helped
+    /// is not recorded.
+    public static func by(
+        _ person: ProvenancePerson
+    ) -> Self {
+        .init(idea: .by(person), text: .by(person))
+    }
+
+    /// A model's own: its idea and its words. `checks` is empty when nobody
+    /// went over it, nil when that isn't recorded.
+    public static func ai(
+        _ model: AIModel? = nil,
+        checks: [Check]?,
+        note: String? = nil
+    ) -> Self {
+        .init(idea: .ai(model), text: .ai(model), checks: checks, note: note)
+    }
+
+    /// Whose piece it is, for a name on a post or in the metadata: who
+    /// wrote it, else whose idea a model wrote out. Nil for a model's own.
+    public var person: ProvenancePerson? {
+        text?.people.first ?? idea?.people.first
+    }
+
+    /// The name a post carries: the person's, else the model's.
+    public var signature: String {
+        person?.rawValue ?? (text?.model ?? idea?.model)?.label ?? "AI"
     }
 
     /// What idea and text make of it together.
@@ -45,7 +79,7 @@ public struct Authorship:
 
         if text.isByModel {
             guard text.people.isEmpty else { return .cowritten }
-            guard let idea else { return .unattributed }
+            guard let idea else { return renders == nil ? .unattributed : .rendered }
             return idea.people.isEmpty ? .generated : .composed
         }
 
@@ -326,6 +360,8 @@ public extension Authorship {
         case composed
         /// A model's idea and words.
         case generated
+        /// Someone else's work, described by a model.
+        case rendered
         /// A model's words; whose idea is not recorded.
         case unattributed
         /// Who wrote it is not recorded.

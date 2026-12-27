@@ -183,6 +183,12 @@ enum DSLFlowSuite {
                 "Gemaakt door AI; nagelezen door AI.",
                 "Made by AI; read by AI."
             ),
+            (
+                .init(text: .ai(), renders: .init(of: "Cleo")),
+                .rendered,
+                "Werk van Cleo, weergegeven door AI. Dit is onze weergave van het werk van Cleo. Cleo heeft niet aan deze tekst meegewerkt.",
+                "The work of Cleo, rendered by AI. This is our rendering of the work of Cleo, who had no part in this text."
+            ),
             (.init(text: .ai()), .unattributed, "Uitgeschreven door AI.", "Written out by AI."),
             (.init(idea: .by("Ada")), .unrecorded, "Niet vastgelegd wie dit schreef.", "Who wrote this is not recorded."),
         ]
@@ -196,12 +202,13 @@ enum DSLFlowSuite {
         }
         try Expect.equal(Set(cases.map(\.1)), Set(Kind.allCases), "every kind has a sentence here")
 
-        let rendered = Authorship(text: .ai(), renders: .init(of: "Cleo"))
-        try Expect.equal(
-            rendered.sentence(.dutch),
-            "Uitgeschreven door AI. Dit is onze weergave van het werk van Cleo. Cleo heeft niet aan deze tekst meegewerkt.",
-            "someone else's work is named apart from the makers"
-        )
+        let rendered = Authorship(text: .ai(), renders: .init(of: "Cleo"), note: "Nog niet compleet.")
+        try Expect.equal(rendered.rows(.dutch).map(\.value), ["Werk van Cleo", "AI", "Niet vastgelegd"], "the idea is the other's work")
+        try Expect.true(rendered.sentence(.dutch).hasSuffix(" Nog niet compleet."), "what is open comes last")
+
+        try Expect.equal(cases[5].0.signature, "Ada", "signed by whose idea it is")
+        try Expect.equal(Authorship.ai(opus, checks: []).signature, "Opus 5.5", "a model's own by the model")
+        try Expect.equal(Authorship.ai(checks: []).person, nil, "and no person's")
         try Expect.equal(
             cases[5].0.rows(.dutch).map(\.value),
             ["Ada", "AI (Opus 5.5)", "Op feiten gecontroleerd door AI (Opus 5.5) en bewerkt door Ada op 22 juli 2026"],
@@ -216,6 +223,9 @@ enum DSLFlowSuite {
         try Expect.equal(named.sentence(.english), "Written by Ada.", "and is not said either way")
         try Expect.equal(named.rows(.english).map(\.value), ["Not recorded", "Ada", "Not recorded"], "unrecorded stages say so")
         try Expect.equal(named.rows(.english).map(\.isRecorded), [false, true, false], "and are marked")
+
+        try Expect.equal(named.unknown(.english), "Whether AI helped is not recorded.", "but it is said to be unknown")
+        try Expect.equal(Authorship.ai(checks: nil).unknown(.english), nil, "not where a model is on record")
 
         // nor do two stages without one, while the checks are unknown
         try Expect.equal(Authorship(idea: .by("Ada", help: []), text: .by("Ada", help: [])).usesAI, nil, "one unknown stage keeps it open")
@@ -248,7 +258,7 @@ enum DSLFlowSuite {
             let glossary = Authorship.glossary(language)
             let terms = glossary.flatMap(\.terms)
             let ids = glossary.map(\.id) + terms.map(\.id)
-            try Expect.equal(terms.count, 3 + 7 + 4 + 5, "every term, \(language)")
+            try Expect.equal(terms.count, 3 + 8 + 4 + 5, "every term, \(language)")
             try Expect.equal(Set(ids).count, ids.count, "anchors are unique, \(language)")
             for term in terms {
                 try Expect.true(!term.title(language).isEmpty && term.explanation(language).hasSuffix("."), "explained: \(term.id)")
@@ -256,7 +266,7 @@ enum DSLFlowSuite {
             guard case .collection(let blocks) = glossary[1].structuredContent(language), case .definitions(let definitions) = blocks.last else {
                 throw DSLTestFailure.lowering
             }
-            try Expect.equal(definitions.count, 7, "a section as definitions, \(language)")
+            try Expect.equal(definitions.count, 8, "a section as definitions, \(language)")
         }
     }
 

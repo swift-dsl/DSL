@@ -66,6 +66,9 @@ public extension Authorship {
             return dutch ? "Bedacht door \(thinkers), uitgeschreven door AI" : "Conceived by \(thinkers), written out by AI"
         case .generated:
             return dutch ? "Gemaakt door AI" : "Made by AI"
+        case .rendered:
+            let name = renders?.of.rawValue ?? ""
+            return dutch ? "Werk van \(name), weergegeven door AI" : "The work of \(name), rendered by AI"
         case .unattributed:
             return dutch ? "Uitgeschreven door AI" : "Written out by AI"
         case .unrecorded:
@@ -103,12 +106,27 @@ public extension Authorship {
         }
     }
 
+    /// The headline and who went over it, without a full stop.
+    func line(
+        _ language: Provenance.Language
+    ) -> String {
+        headline(language) + (checked(language).map { "; " + $0 } ?? "")
+    }
+
     /// All of it in a sentence or two.
     func sentence(
         _ language: Provenance.Language
     ) -> String {
-        let made = headline(language) + (checked(language).map { "; " + $0 } ?? "") + "."
-        return [made, rendering(language)].compactMap { $0 }.joined(separator: " ")
+        [line(language) + ".", rendering(language), note].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// Said where it is known who made a text but not whether a model
+    /// helped: silence would read as "no AI".
+    func unknown(
+        _ language: Provenance.Language
+    ) -> String? {
+        guard usesAI == nil else { return nil }
+        return language == .dutch ? "Of AI hierbij hielp, is niet vastgelegd." : "Whether AI helped is not recorded."
     }
 
     /// The three stages, always all three and in order: for the card
@@ -131,7 +149,7 @@ public extension Authorship {
         }
 
         return [
-            row(.idea, idea.map(words.stage)),
+            row(.idea, idea.map(words.stage) ?? renders.map { (words.dutch ? "Werk van " : "The work of ") + $0.of.rawValue }),
             row(.text, text.map(words.stage)),
             row(.checks, checked(language).map(words.capitalized)),
         ]
@@ -247,6 +265,8 @@ extension Authorship.Kind: AuthorshipTerm {
         case (.composed, .english): "Conceived by a person, written out by AI"
         case (.generated, .dutch): "Gemaakt door AI"
         case (.generated, .english): "Made by AI"
+        case (.rendered, .dutch): "Werk van een ander, weergegeven door AI"
+        case (.rendered, .english): "Someone else's work, rendered by AI"
         case (.unattributed, .dutch): "Uitgeschreven door AI"
         case (.unattributed, .english): "Written out by AI"
         case (.unrecorded, .dutch): "Niet vastgelegd"
@@ -268,6 +288,8 @@ extension Authorship.Kind: AuthorshipTerm {
         case (.composed, .english): "The idea and the choices are the named person's. An AI model wrote the text, so the wording may contain mistakes or be imprecise."
         case (.generated, .dutch): "Een AI-model bedacht en schreef dit. Bij Nagekeken staat of een mens het daarna las."
         case (.generated, .english): "An AI model thought of this and wrote it. Under Checked it says whether a person read it afterwards."
+        case (.rendered, .dutch): "Een AI-model beschreef het werk van iemand anders. Bij de pagina staat of die persoon eraan meewerkte. De weergave kan onvolledig of onnauwkeurig zijn."
+        case (.rendered, .english): "An AI model described someone else's work. The page says whether that person took part. The rendering may be incomplete or imprecise."
         case (.unattributed, .dutch): "Een AI-model schreef de tekst. Van wie het idee is, is niet vastgelegd."
         case (.unattributed, .english): "An AI model wrote the text. Whose idea it is, is not recorded."
         case (.unrecorded, .dutch): "We hebben niet bijgehouden wie dit schreef of hoe het is gemaakt."
