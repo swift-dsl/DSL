@@ -16,6 +16,9 @@ struct DSLTestMain {
 
 enum DSLFlowSuite {
     static let suite = TestSuite("dsl", title: "DSL") {
+        Test("authorship-kinds") { try authorshipKinds() }
+        Test("authorship-unknowns") { try authorshipUnknowns() }
+        Test("authorship-glossary") { try authorshipGlossary() }
         Test("provenance-rules") { try provenanceRules() }
         Test("provenance-sentence") { try provenanceSentence() }
         Test("theme-tokens") { try themeTokens() }
@@ -134,6 +137,129 @@ enum DSLFlowSuite {
         )
     }
 
+    static func authorshipKinds() throws {
+        typealias Kind = Authorship.Kind
+        let opus = AIModel("Opus", generation: "5.5", provider: "Anthropic")
+        let cases: [(Authorship, Kind, String, String)] = [
+            (
+                .init(idea: .by("Ada", help: []), text: .by("Ada", help: []), checks: []),
+                .written,
+                "Geschreven door Ada, zonder AI; niet nagekeken.",
+                "Written by Ada, without AI; not checked."
+            ),
+            (
+                .init(idea: .by("Ada", help: [.structure, .sources]), text: .by("Ada", help: [.phrasing]), checks: [.init(.spelling, by: .model(nil))]),
+                .written,
+                "Geschreven door Ada, met hulp van AI bij bronnen, opbouw en formulering; op spelling gecontroleerd door AI.",
+                "Written by Ada, with AI help on sources, structure and phrasing; spell-checked by AI."
+            ),
+            (
+                .init(idea: .by("Ben"), text: .by("Ada")),
+                .written,
+                "Bedacht door Ben, geschreven door Ada.",
+                "Conceived by Ben, written by Ada."
+            ),
+            (
+                .init(idea: .ai(), text: .by("Ada", "Ben")),
+                .proposed,
+                "Geschreven door Ada en Ben, naar een voorstel van AI.",
+                "Written by Ada and Ben, from an AI proposal."
+            ),
+            (
+                .init(idea: .by("Ada"), text: .together("Ada")),
+                .cowritten,
+                "Geschreven door Ada en AI.",
+                "Written by Ada and AI."
+            ),
+            (
+                .init(idea: .by("Ada"), text: .ai(opus), checks: [.init(.facts, by: .model(opus)), .init(.edited, by: "Ada", on: "2026-07-22")]),
+                .composed,
+                "Bedacht door Ada, uitgeschreven door AI; op feiten gecontroleerd door AI (Opus 5.5) en bewerkt door Ada op 22 juli 2026.",
+                "Conceived by Ada, written out by AI; fact-checked by AI (Opus 5.5) and edited by Ada on 22 July 2026."
+            ),
+            (
+                .init(idea: .ai(), text: .ai(), checks: [.init(.read, by: .model(nil))]),
+                .generated,
+                "Gemaakt door AI; nagelezen door AI.",
+                "Made by AI; read by AI."
+            ),
+            (.init(text: .ai()), .unattributed, "Uitgeschreven door AI.", "Written out by AI."),
+            (.init(idea: .by("Ada")), .unrecorded, "Niet vastgelegd wie dit schreef.", "Who wrote this is not recorded."),
+        ]
+
+        for (authorship, kind, dutch, english) in cases {
+            try Expect.equal(authorship.kind, kind, "kind of: \(english)")
+            try Expect.equal(authorship.sentence(.dutch), dutch, "dutch \(kind)")
+            try Expect.equal(authorship.sentence(.english), english, "english \(kind)")
+            let decoded = try JSONDecoder().decode(Authorship.self, from: JSONEncoder().encode(authorship))
+            try Expect.equal(decoded, authorship, "codable \(kind)")
+        }
+        try Expect.equal(Set(cases.map(\.1)), Set(Kind.allCases), "every kind has a sentence here")
+
+        let rendered = Authorship(text: .ai(), renders: .init(of: "Cleo"))
+        try Expect.equal(
+            rendered.sentence(.dutch),
+            "Uitgeschreven door AI. Dit is onze weergave van het werk van Cleo. Cleo heeft niet aan deze tekst meegewerkt.",
+            "someone else's work is named apart from the makers"
+        )
+        try Expect.equal(
+            cases[5].0.rows(.dutch).map(\.value),
+            ["Ada", "AI (Opus 5.5)", "Op feiten gecontroleerd door AI (Opus 5.5) en bewerkt door Ada op 22 juli 2026"],
+            "the card names the model"
+        )
+    }
+
+    static func authorshipUnknowns() throws {
+        // a name alone does not say that no model was used
+        let named = Authorship(text: .by("Ada"))
+        try Expect.equal(named.usesAI, nil, "unknown is not none")
+        try Expect.equal(named.sentence(.english), "Written by Ada.", "and is not said either way")
+        try Expect.equal(named.rows(.english).map(\.value), ["Not recorded", "Ada", "Not recorded"], "unrecorded stages say so")
+        try Expect.equal(named.rows(.english).map(\.isRecorded), [false, true, false], "and are marked")
+
+        // nor do two stages without one, while the checks are unknown
+        try Expect.equal(Authorship(idea: .by("Ada", help: []), text: .by("Ada", help: [])).usesAI, nil, "one unknown stage keeps it open")
+        try Expect.equal(Authorship(idea: .by("Ada", help: []), text: .by("Ada", help: []), checks: [.init(.read, by: "Ben")]).usesAI, false, "all three without")
+        try Expect.equal(Authorship(text: .by("Ada"), checks: [.init(.spelling, by: .model(nil))]).usesAI, true, "one known use is enough")
+
+        try Expect.true(Authorship(text: .ai()).awaitsReader, "a model's text waits for a reader")
+        try Expect.true(Authorship(text: .ai(), checks: [.init(.read, by: .model(nil))]).awaitsReader, "a model's reading does not count")
+        try Expect.true(!Authorship(text: .ai(), checks: [.init(.read, by: "Ada")]).awaitsReader, "a person's does")
+        try Expect.true(!named.awaitsReader, "a person's text waits for nobody")
+
+        let sound = #"{"text":{"people":["Ada"],"share":{"help":{"_0":["phrasing"]}}}}"#
+        try Expect.equal(
+            try JSONDecoder().decode(Authorship.self, from: Data(sound.utf8)),
+            Authorship(text: .by("Ada", help: [.phrasing])),
+            "the shape the next two break"
+        )
+        // what the factories cannot make does not decode either
+        for broken in [
+            #"{"text":{"people":[],"share":{"none":{}}}}"#,
+            #"{"text":{"people":["Ada"],"share":{"help":{"_0":[]}}}}"#,
+        ] {
+            let decoded = try? JSONDecoder().decode(Authorship.self, from: Data(broken.utf8))
+            try Expect.true(decoded == nil, "rejects \(broken)")
+        }
+    }
+
+    static func authorshipGlossary() throws {
+        for language in [Provenance.Language.dutch, .english] {
+            let glossary = Authorship.glossary(language)
+            let terms = glossary.flatMap(\.terms)
+            let ids = glossary.map(\.id) + terms.map(\.id)
+            try Expect.equal(terms.count, 3 + 7 + 4 + 5, "every term, \(language)")
+            try Expect.equal(Set(ids).count, ids.count, "anchors are unique, \(language)")
+            for term in terms {
+                try Expect.true(!term.title(language).isEmpty && term.explanation(language).hasSuffix("."), "explained: \(term.id)")
+            }
+            guard case .collection(let blocks) = glossary[1].structuredContent(language), case .definitions(let definitions) = blocks.last else {
+                throw DSLTestFailure.lowering
+            }
+            try Expect.equal(definitions.count, 7, "a section as definitions, \(language)")
+        }
+    }
+
     static func provenanceRules() throws {
         func violation(_ raw: Provenance.Raw) -> Provenance.Violation? {
             do {
@@ -147,48 +273,53 @@ enum DSLFlowSuite {
         let sessions = Provenance.Source.sessions(count: 14, years: 2025...2026)
 
         try Expect.equal(
-            violation(.init(involvement: .derived, control: .instructed(by: author), sources: [sessions], audience: .internal)),
+            violation(.init(authorship: .init(idea: .by(author), text: .ai(), checks: []), sources: [sessions], audience: .internal)),
             .clientSourcesNeedRedaction,
             "client sources need redaction"
         )
         try Expect.equal(
-            violation(.init(involvement: .derived, control: .instructed(by: author), sources: [sessions], redaction: .init(.pseudonymized), review: .reviewed(by: reviewer, on: "2026-11-12"), audience: .public)),
+            violation(.init(authorship: .init(idea: .by(author), text: .ai(), checks: [.init(.read, by: .person(reviewer), on: "2026-11-12")]), sources: [sessions], redaction: .init(.pseudonymized), audience: .public)),
             .publicClientSourcesNeedAnonymization,
             "public client sources need anonymization"
         )
         try Expect.equal(
-            violation(.init(involvement: .derived, control: .instructed(by: author), sources: [sessions], redaction: .init(.aggregated, by: .automatic), review: .reviewed(by: reviewer, on: "2026-11-12"), audience: .public)),
+            violation(.init(authorship: .init(idea: .by(author), text: .ai(), checks: [.init(.read, by: .person(reviewer), on: "2026-11-12")]), sources: [sessions], redaction: .init(.aggregated, by: .automatic), audience: .public)),
             .publicAutomaticRedactionNeedsCheck,
             "public automatic redaction needs a check"
         )
         try Expect.equal(
-            violation(.init(involvement: .drafted, control: .handGuided(by: author), audience: .public)),
+            violation(.init(authorship: .init(idea: .by(author), text: .ai(), checks: []), audience: .public)),
             .publicGeneratedTextNeedsReview,
             "public generated text needs review"
         )
         try Expect.equal(
-            violation(.init(involvement: .drafted, control: .automatic, review: .reviewed(by: reviewer, on: "2026-11-12"), audience: .internal)),
+            violation(.init(authorship: .init(idea: .by(author), text: .ai(), checks: [.init(.edited, by: .model(nil)), .init(.spelling, by: .person(author))]), audience: .public)),
+            .publicGeneratedTextNeedsReview,
+            "a model's edit and a person's spelling check are not a person reading it"
+        )
+        try Expect.equal(
+            violation(.init(authorship: .init(idea: .ai(), text: .ai(), checks: [.init(.read, by: .person(reviewer))]), audience: .internal)),
             .unattendedGenerationNeedsTrace,
             "unattended generation needs a trace"
         )
         try Expect.equal(
-            violation(.init(involvement: .assisted, control: .supervised(by: author), trace: .init(sessions: ["540E0A9F-3C9C-4BE2-8A7A-61F8695EE1B8"], build: .init(commit: "abc", clean: false)), audience: .public)),
+            violation(.init(authorship: .init(idea: .by(author), text: .by(author, help: [.phrasing])), trace: .init(sessions: ["540E0A9F-3C9C-4BE2-8A7A-61F8695EE1B8"], build: .init(commit: "abc", clean: false)), audience: .public)),
             .publicDirtyBuildNeedsAcknowledgement,
             "public dirty build needs acknowledgement"
         )
         try Expect.equal(
-            violation(.init(involvement: .assisted, control: .supervised(by: author), trace: .init(sessions: []), audience: .internal)),
+            violation(.init(authorship: .init(idea: .by(author), text: .by(author, help: [.phrasing])), trace: .init(sessions: []), audience: .internal)),
             .traceNeedsSessions,
             "trace needs sessions"
         )
         try Expect.equal(
-            violation(.init(involvement: .assisted, control: .handGuided(by: author), audience: .public)),
+            violation(.init(authorship: .init(idea: .by(author), text: .by(author, help: [.phrasing])), audience: .public)),
             nil,
-            "assisted, hand-guided text needs nothing more"
+            "a person's own text needs nothing more"
         )
 
         let internalDirty = try Provenance(
-            .init(involvement: .assisted, control: .supervised(by: author), trace: .init(sessions: ["540E0A9F-3C9C"], build: .init(commit: "abc", clean: false)), audience: .internal)
+            .init(authorship: .init(idea: .by(author), text: .by(author, help: [.phrasing])), trace: .init(sessions: ["540E0A9F-3C9C"], build: .init(commit: "abc", clean: false)), audience: .internal)
         )
         try Expect.true(internalDirty.isFromDirtyBuild, "internal dirty build is allowed and flagged")
 
@@ -197,11 +328,13 @@ enum DSLFlowSuite {
     static func provenanceSentence() throws {
         let provenance = try Provenance(
             .init(
-                involvement: .drafted,
-                control: .instructed(by: author),
+                authorship: .init(
+                    idea: .by(author),
+                    text: .ai(),
+                    checks: [.init(.read, by: .person(reviewer), on: "2026-11-12")]
+                ),
                 sources: [.sessions(count: 14, years: 2025...2026), .literature],
                 redaction: .init(.aggregated, by: .automaticChecked(by: reviewer)),
-                review: .reviewed(by: reviewer, on: "2026-11-12"),
                 trace: .init(sessions: ["540E0A9F-3C9C-4BE2-8A7A-61F8695EE1B8"], build: .init(commit: "0123456789abcdef", clean: true)),
                 audience: .public
             )
@@ -209,12 +342,12 @@ enum DSLFlowSuite {
 
         try Expect.equal(
             provenance.sentence(.dutch),
-            "Opgesteld met AI in opdracht van Ada, op basis van 14 sessietranscripten (2025–2026) en literatuur; geaggregeerd, nagelezen door Ben op 12-11-2026.",
+            "Bedacht door Ada, uitgeschreven door AI, op basis van 14 sessietranscripten (2025–2026) en literatuur; geaggregeerd, nagelezen door Ben op 12 november 2026.",
             "dutch sentence"
         )
         try Expect.equal(
             provenance.sentence(.english),
-            "Drafted with AI as instructed by Ada, based on 14 session transcripts (2025–2026) and literature; aggregated, reviewed by Ben on 2026-11-12.",
+            "Conceived by Ada, written out by AI, based on 14 session transcripts (2025–2026) and literature; aggregated, read by Ben on 12 November 2026.",
             "english sentence"
         )
 
@@ -225,6 +358,7 @@ enum DSLFlowSuite {
             throw DSLTestFailure.lowering
         }
 
+        try Expect.equal(details.count, 5, "three stages, the redaction and the trace")
         try Expect.equal(
             details.last?.description,
             .paragraph([.code("540E0A9F · build 0123456789")]),

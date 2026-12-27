@@ -1,12 +1,19 @@
-/// A person named in provenance (who steered, checked or reviewed).
+/// A person named in provenance (who thought of, wrote or checked it).
 /// Until identity lands this is a display name; later a sysid.
 public struct ProvenancePerson:
     RawRepresentable,
     Sendable,
     Codable,
-    Hashable
+    Hashable,
+    ExpressibleByStringLiteral
 {
     public let rawValue: String
+
+    public init(
+        stringLiteral value: String
+    ) {
+        self.init(rawValue: value)
+    }
 
     public init(
         rawValue: String
@@ -16,67 +23,6 @@ public struct ProvenancePerson:
 }
 
 public extension Provenance {
-    /// What the AI did.
-    enum Involvement:
-        String,
-        Sendable,
-        Codable,
-        Hashable,
-        CaseIterable
-    {
-        /// A person wrote it; AI edited.
-        case assisted
-        /// AI wrote it; a person edited.
-        case drafted
-        /// Interpreted from source data (transcripts) and summarized.
-        case derived
-        case translated
-
-        /// The AI wrote the text, rather than editing a person's.
-        public var isGenerated: Bool {
-            self == .drafted || self == .derived
-        }
-    }
-
-    /// How much a person steered the generation.
-    enum Control:
-        Sendable,
-        Codable,
-        Hashable
-    {
-        /// Interactive: a person steered turn by turn and chose what to keep.
-        case handGuided(by: ProvenancePerson)
-        /// A person briefed this piece; the agent ran it, the person edited.
-        case instructed(by: ProvenancePerson)
-        /// A standing workflow; a person approved or rejected the output.
-        case supervised(by: ProvenancePerson)
-        /// A pipeline with no person before review.
-        case automatic
-
-        /// No person shaped the output as it was made.
-        public var isUnattended: Bool {
-            switch self {
-            case .supervised,
-                 .automatic:
-                return true
-            case .handGuided,
-                 .instructed:
-                return false
-            }
-        }
-
-        public var person: ProvenancePerson? {
-            switch self {
-            case .handGuided(let person),
-                 .instructed(let person),
-                 .supervised(let person):
-                return person
-            case .automatic:
-                return nil
-            }
-        }
-    }
-
     /// A kind of material the text draws on. Listed, never shared.
     struct Source:
         Sendable,
@@ -190,16 +136,6 @@ public extension Provenance {
         public static var none: Self {
             .init(.none)
         }
-    }
-
-    enum Review:
-        Sendable,
-        Codable,
-        Hashable
-    {
-        /// `on` is an ISO date (`2026-11-12`).
-        case reviewed(by: ProvenancePerson, on: String)
-        case unreviewed
     }
 
     /// Where the text is published; public content carries stricter rules.

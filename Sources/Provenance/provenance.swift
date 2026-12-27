@@ -1,9 +1,9 @@
 import Primitives
 
-/// How a text was made: what the AI did, how much a person steered it, what
-/// it draws on, how client material was redacted, who reviewed it, and the
-/// record that produced it. A value exists only when the publication rules
-/// hold (see `Violation`).
+/// How a text was made, for one that is published under rules: who made it
+/// (`Authorship`), what it draws on, how client material was redacted, and
+/// the record that produced it. A value exists only when the publication
+/// rules hold (see `Violation`).
 public struct Provenance:
     CodableInvariant,
     Sendable,
@@ -14,28 +14,22 @@ public struct Provenance:
         Codable,
         Hashable
     {
-        public var involvement: Involvement
-        public var control: Control
+        public var authorship: Authorship
         public var sources: [Source]
         public var redaction: Redaction
-        public var review: Review
         public var trace: GenerationTrace?
         public var audience: Audience
 
         public init(
-            involvement: Involvement,
-            control: Control,
+            authorship: Authorship,
             sources: [Source] = [],
             redaction: Redaction = .none,
-            review: Review = .unreviewed,
             trace: GenerationTrace? = nil,
             audience: Audience
         ) {
-            self.involvement = involvement
-            self.control = control
+            self.authorship = authorship
             self.sources = sources
             self.redaction = redaction
-            self.review = review
             self.trace = trace
             self.audience = audience
         }
@@ -50,9 +44,9 @@ public struct Provenance:
         case clientSourcesNeedRedaction
         /// Published client material must be anonymized or aggregated.
         case publicClientSourcesNeedAnonymization
-        /// Drafted or derived text needs a review before it is published.
+        /// A person reads what a model wrote before it is published.
         case publicGeneratedTextNeedsReview
-        /// Supervised or automatic generation needs a trace.
+        /// What a model made with no person in it needs a trace.
         case unattendedGenerationNeedsTrace
         /// Automatically redacted client material needs a person's check
         /// before it is published.
@@ -89,8 +83,7 @@ public struct Provenance:
         }
 
         if isPublic,
-           raw.involvement.isGenerated,
-           raw.review == .unreviewed
+           raw.authorship.awaitsReader
         {
             throw .publicGeneratedTextNeedsReview
         }
@@ -108,18 +101,16 @@ public struct Provenance:
             {
                 throw .publicDirtyBuildNeedsAcknowledgement
             }
-        } else if raw.control.isUnattended {
+        } else if raw.authorship.kind == .generated {
             throw .unattendedGenerationNeedsTrace
         }
 
         self.raw = raw
     }
 
-    public var involvement: Involvement { raw.involvement }
-    public var control: Control { raw.control }
+    public var authorship: Authorship { raw.authorship }
     public var sources: [Source] { raw.sources }
     public var redaction: Redaction { raw.redaction }
-    public var review: Review { raw.review }
     public var trace: GenerationTrace? { raw.trace }
     public var audience: Audience { raw.audience }
 
